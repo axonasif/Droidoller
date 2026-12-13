@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 5 || ! $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 vX.Y.Z unsigned.apk output-directory keystore password-file" >&2
+    exit 2
+fi
+
+tag=$1
+unsigned_apk=$2
+output_dir=$3
+keystore=$4
+password_file=$5
+build_tools="${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}/build-tools/37.0.0"
+expected_cert=7abf53240f76e4dc95642a7ed1e672edc68d64b46dac8ae05e2341a95e9b695e
+
+badging=$("$build_tools/aapt2" dump badging "$unsigned_apk")
+if [[ $badging != *"package: name='dev.nexuspad' versionCode='"* || $badging != *" versionName='${tag#v}' "* ]]; then
+    echo "APK package or version does not match NexusPad $tag." >&2
+    exit 1
+fi
+
+mkdir -p "$output_dir"
+temp_dir=$(mktemp -d "$output_dir/.signing.XXXXXX")
+trap 'rm -rf -- "$temp_dir"' EXIT
+apk="NexusPad-${tag#v}-release.apk"
+"$build_tools/zipalign" -c -P 16 4 "$unsigned_apk"
+"$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias nexuspad-release \
+    --ks-pass "file:$password_file" --v4-signing-enabled false --out "$temp_dir/$apk" "$unsigned_apk"
+certificate=$("$build_tools/apksigner" verify --print-certs "$temp_dir/$apk" | awk '/certificate SHA-256 digest:/ {print $NF}')
+if [[ $certificate != "$expected_cert" ]]; then
+    echo "APK signer does not match the NexusPad release certificate." >&2
+    exit 1
+fi
+
+( cd "$temp_dir" && sha256sum "$apk" > "$apk.sha256" )
+mv -- "$temp_dir/$apk" "$temp_dir/$apk.sha256" "$output_dir/"
