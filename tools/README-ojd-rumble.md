@@ -4,22 +4,24 @@ OpenJoystickDriver classifies a connected NexusPad phone as **Generic HID**. Thi
 
 ## Install once
 
-Use [OpenJoystickDriver 0.8.0](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver/-/releases/0.8.0). In OpenJoystickDriver settings, install its `ojd` command-line tool. Keep the phone connected in **NexusPad Bluetooth** mode, open Terminal in the extracted folder, and run:
+First [pair the phone and verify button input in OpenJoystickDriver](../docs/macos.md#bluetooth-with-openjoystickdriver). This mod targets OpenJoystickDriver 0.8.0. In OpenJoystickDriver’s settings, install its `ojd` command-line tool. In Terminal you can run `command -v ojd` to confirm it is available. Keep the phone connected in **NexusPad Bluetooth** mode. Download the NexusPad repository via **Code → Download ZIP**, extract it, and open Terminal in the repository root.
 
 ```sh
-python3 macos_ojd_rumble.py --install
+python3 tools/macos_ojd_rumble.py --install
 ```
 
-The script finds the phone by NexusPad’s HID descriptor, generates a Mac-local plist mod, then calls `ojd mod validate` and `ojd mod install`. It applies rumble only to the detected device’s vendor ID, product ID, exact Bluetooth product name and Classic Bluetooth transport. Other matches for this model keep Generic HID input. The script ends after installation. OpenJoystickDriver runs the mod during gameplay.
+For a standalone mod archive, open the extracted folder and omit `tools/` from the commands. The script finds the phone by NexusPad’s HID descriptor and installs a mod matched to that phone’s Bluetooth identity. OpenJoystickDriver runs the mod during gameplay, so you can close Terminal after installation.
 
 If detection cannot read the HID descriptor, supply your phone name exactly as shown in OpenJoystickDriver and the device IDs reported by `hidutil list`:
 
 ```sh
-python3 macos_ojd_rumble.py --install --product "My phone name" --vid-pid 0075:0100
+python3 tools/macos_ojd_rumble.py --install --product "My phone name" --vid-pid 0075:0100
 ```
 
-Restart OpenJoystickDriver and reconnect the phone. Keep the working **Automatic (Xbox Wireless Controller)** virtual gamepad kind or select **Xbox Wireless Controller**. In NexusPad, enable **Settings → Feedback → Bluetooth rumble**, then enter gameplay. On the Mac, first use **OpenJoystickDriver → Open Input Test → Test Rumble**, then run the same check with a game that vibrates. **Diagnostics → Bluetooth HID → Bluetooth rumble commands** tells you when the app has accepted a motor report. [OpenJoystickDriver’s input test guide](https://openjoystickdriver.net/docs/testing-a-controller/#rumble)
+Use the IDs shown for your phone. If an earlier attempt already generated the output folder, use a different name via `--output` for another attempt. If `ojd` is installed outside your shell’s path, pass its location with `--ojd-cli /path/to/ojd`.
+
+Restart OpenJoystickDriver and reconnect the phone. Keep the working **Automatic (Xbox Wireless Controller)** virtual gamepad kind or select **Xbox Wireless Controller**. In NexusPad, enable **Settings → Feedback → Bluetooth rumble**, then enter gameplay. On the Mac, first use **OpenJoystickDriver → Open Input Test → Test Rumble**, then enable **Rumble** in the game or emulator and try an in-game effect. **Diagnostics → Bluetooth HID → Nonzero rumble reports** counts active motor reports reaching the phone. [OpenJoystickDriver’s input test guide](https://openjoystickdriver.net/docs/testing-a-controller/#rumble)
 
 To return to the original profile, run `ojd mod remove nexuspad-bluetooth-rumble`, then reconnect the phone. If OpenJoystickDriver already has a custom controller record for your phone, its installer may report a conflict. The mod uses no force option.
 
-The record was checked against the official 0.8.0 schema, and its wire reports were tested against NexusPad’s Kotlin Bluetooth codec. Installation, physical Bluetooth rumble and game-triggered rumble in Astris still need a Mac and phone test. [OpenJoystickDriver project](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver)
+The record was checked against the official 0.8.0 schema, and its wire reports were tested against NexusPad’s Kotlin Bluetooth codec. A NexusPad user reported working input and rumble in Astris through OpenJoystickDriver. [OpenJoystickDriver project](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver)

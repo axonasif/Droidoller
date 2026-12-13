@@ -4,68 +4,43 @@ NexusPad turns an Android phone into a wireless touchscreen gamepad. It sends DS
 
 NexusPad is built with native Kotlin and Jetpack Compose Material 3. Gameplay uses an immersive, AMOLED-black native touch surface. The app runs on Android 8.0 and later, compiles against the stable Android 17.2 SDK, and targets Android 17 behavior. Android 17 requires Nearby devices access for local UDP. The app uses local storage and works without internet access, accounts or a desktop companion.
 
+## Install NexusPad
+
+- Download a signed APK from [Releases](https://github.com/github-activity/NexusPad/releases). If a signed release is unavailable, open a successful [Android workflow run](https://github.com/github-activity/NexusPad/actions/workflows/android.yml), download **NexusPad-debug** from **Artifacts**, and extract `app-debug.apk`. GitHub may require you to sign in for artifact downloads.
+- On your Android phone, open the APK and allow installation from that source if Android asks. NexusPad requires Android 8.0 or later. Bluetooth mode requires Android 9 or later and a phone that supports the Bluetooth HID Device profile.
+- Use the signed release build to update a signed release installation and keep your profiles. If switching between debug and release builds, export your profiles before uninstalling the old build.
+
+## Choose a connection
+
+| What you want to do | Setup |
+| --- | --- |
+| Play Astris on a Mac, including two-phone Mario Kart | [Wi-Fi DSU in Astris](docs/macos.md#astris-over-wi-fi-dsu). The phone hosts the connection and Astris connects directly. |
+| Play a Mac game that expects a regular gamepad | [Bluetooth on macOS](docs/macos.md#bluetooth-on-macos). If the game does not list the phone, see the virtual-controller options in the guide. |
+| Get game rumble in Astris over Bluetooth | [OpenJoystickDriver Bluetooth setup](docs/macos.md#bluetooth-with-openjoystickdriver). |
+| Use Wi-Fi with a Mac game that expects a regular gamepad | [Mac Wi-Fi gamepad bridge](docs/macos.md#wi-fi-gamepad-bridge). |
+| Play Dolphin or Cemu on a Mac, Windows PC, or Linux PC | [Dolphin and Cemu setup](docs/other-hosts.md). |
+| Use the phone for gyro while a separate controller handles buttons | [Motion-only DSU in Ryujinx](docs/other-hosts.md#motion-only-dsu-in-ryujinx). |
+| Check whether the computer can see the phone over Wi-Fi | [Test DSU without an emulator](docs/other-hosts.md#test-dsu-without-an-emulator). |
+
+### Start the Wi-Fi DSU server on Android
+
+1. Put the phone and computer on the same local network. A phone hotspot can also work. The connection can run without internet access.
+2. In NexusPad, open **Play**, select **Wi-Fi DSU** and choose a profile. **Standard gamepad** is a good starting point. Use **Local connection → Start server** to copy the address first, or tap **Start & play** to start the server and enter gameplay together. On Android 17, allow **Nearby devices** if asked.
+3. Copy the address under **Local connection**, or tap the address at the top of the gameplay screen. For `192.168.1.105:26760`, enter `192.168.1.105` as the host and `26760` as the port in the computer’s DSU client. Use **slot 0** if the client asks. Use the actual address and port shown on your phone.
+4. Open the client and check for **1 subscribed** on the phone. **Listening** means NexusPad is waiting for a client. Tap **Play** if you started the server from the connection panel, then move a stick and verify it registers in the client’s controller settings.
+5. Use **Exit** to leave gameplay. To end the Wi-Fi connection, tap **Stop server** under **Local connection** or **Settings → Network**.
+
+The Android phone is the DSU server. The computer is the client, whether it runs an emulator directly, the optional Mac bridge, or the Python diagnostic tool. Each phone uses its own IP address. Two phones can both use UDP port **26760** and **slot 0**.
+
+### Connect Astris on your Mac
+
+Open **Astris → Settings → Input → Player 1**. Choose **DSU Controller** as the input and enter the phone’s IP address and UDP port. Select **slot 0** if asked, then choose the emulated controller type, such as **Pro Controller**. For a second phone, repeat under **Player 2** with its own IP address. See the [macOS guide](docs/macos.md) for pairing over Bluetooth, receiving rumble through OpenJoystickDriver, and using a virtual Xbox controller over Wi-Fi.
+
 ## Interface previews
 
-These illustrations show the Play screen and Combined racing layout. They use the app’s control positions and colors.
+![Preview of the Play screen with the Standard gamepad profile and local connection details](docs/home-preview.png)
 
-![Interface preview of the Play screen and Standard gamepad layout](docs/home-preview.png)
-
-![Interface preview of the full-screen Combined racing controls](docs/combined-racing-preview.png)
-
-![NexusPad 1.0.2 Controller settings on an Android 15 emulator](docs/controller-settings.png)
-
-## Install and play
-
-1. Download `NexusPad-<version>-release.apk` from the latest [GitHub release](https://github.com/github-activity/NexusPad/releases). Development builds are available as **NexusPad-debug** in GitHub Actions.
-2. Open the APK on the phone and allow installation from that source if Android asks. With the APK in your current directory, run `adb install -r NexusPad-1.4.3-release.apk` for USB installation. Use signed release APKs to upgrade an existing release installation and retain its profiles.
-3. Join the same Wi-Fi network as the emulator, or connect the emulator to the phone’s hotspot. Launch NexusPad in landscape.
-4. On **Play**, choose a profile and tap **Start & play**. On Android 17, grant Nearby devices access. You can also start the server from **Local connection**.
-5. Copy the local address and enter it in the emulator. The default UDP port is **26760** and the controller slot is **0**. **Listening** means the server is ready for an emulator to subscribe.
-6. Tap **Exit** to leave immersive gameplay. **Stop server** is available under **Local connection** and **Settings → Network**.
-
-### Astris with two Android phones
-
-Astris first lists full DSU controller input in release **1.0.32**. Labels and placement can vary between releases. This setup uses the manual-IP workflow described by Astris users. The project’s verification section records the tests performed here. [Astris release changelog](https://github.com/V380-Ori/Astris.Binaries/blob/main/CHANGELOG.md)
-
-1. Install NexusPad on both Android phones.
-2. Connect both phones and the Mac to the same local network.
-3. Start the DSU server on each phone.
-4. Copy the two phone IP addresses from NexusPad.
-5. Open Astris controller settings.
-6. Set **Player 1** to **DSU Controller**.
-7. Manually enter the first phone’s IP address.
-8. Set UDP port **26760**, or the custom port shown on that phone.
-9. Select controller slot **0** if Astris exposes a slot selector. NexusPad advertises a single active controller per address.
-10. Choose the emulated controller type, such as a **Pro Controller** for a full layout, and check the bindings in Astris.
-11. Repeat for **Player 2**, using the second phone’s IP address. Both phones can use port **26760**, slot **0**.
-12. Open Mario Kart 8 Deluxe, confirm both pads can join, and set up local multiplayer in the game.
-
-A full-input DSU client uses the buttons, pressure and analog stick fields along with motion. A motion-only DSU client reads the sensor fields and requires another supported input device for buttons and sticks. Tilt-to-stick steering works with any client that consumes the configured DSU stick axis.
-
-### Bluetooth gamepad and rumble
-
-Bluetooth mode needs Android 9 or later and a phone that implements the Bluetooth HID Device profile.
-
-1. On NexusPad’s **Play** screen, select **Bluetooth**, then tap **Start Bluetooth**. Grant Nearby devices access if prompted.
-2. Tap **Make discoverable** and accept the system prompt. On the Mac, open **System Settings → Bluetooth**, find the phone or **Wireless Gamepad**, and pair it. Keep NexusPad open. For an existing pairing, select the Mac in NexusPad’s paired-device list or connect from the Mac.
-3. When NexusPad shows **Bluetooth connected**, select the Bluetooth gamepad in the emulator’s regular controller list. Open the profile bindings and check the axes and buttons. Tap **Play** on the phone.
-4. Under **Settings → Feedback → Game rumble**, check **Bluetooth rumble** and set the intensity. Back in gameplay, trigger an in-game rumble effect. **Diagnostics → Bluetooth HID** counts rumble reports received from the host. **Test vibration** checks the phone motor locally.
-
-Rumble requires the host to recognize the controller’s Switch-compatible protocol and send its motor reports. The public Android HID API lets NexusPad set the HID service name and descriptor, while the Android system supplies the Bluetooth vendor and product identity. macOS or SDL can classify the phone as a generic gamepad, in which case input may work without rumble. Physical Bluetooth pairing and rumble with Astris and Ryujinx are unverified. Each phone connects to one host. Bluetooth mode sends four analog stick axes and digital buttons, including ZL and ZR. Tilt steering still works through the mapped stick axis. Native motion and analog trigger pressure are available through Wi-Fi DSU.
-
-Astris uses Apple's GameController framework for Bluetooth controllers. While NexusPad shows **Bluetooth connected**, check **System Settings → Game Controllers** if that panel appears. A phone can appear in `hidutil list` and work in a browser tester even when the panel is missing or omits the phone. Use **Wi-Fi DSU** in Astris in either case. [Maintainer explanation](https://github.com/V380-Ori/Astris.Binaries/issues/195#issuecomment-5441391987) · [Generic HID support request](https://github.com/V380-Ori/Astris.Binaries/issues/293)
-
-The optional **Mac gamepad bridge** receives the phone's Wi-Fi DSU stream and presents a virtual Xbox controller through the signed OpenJoystickDriver component. It also forwards game rumble back to NexusPad. [Mac bridge setup](tools/README-macos-bridge.md)
-
-When direct Bluetooth input already works through **Generic HID** in OpenJoystickDriver, the optional rumble mod for OpenJoystickDriver 0.8.0 adds Switch-compatible motor output without changing the input path. [Direct Bluetooth rumble setup](tools/README-ojd-rumble.md)
-
-For SDL-based emulators such as Ryujinx, try the SDL mapping helper if macOS sees the phone in `hidutil list` but the emulator leaves it out. Keep NexusPad open with **Bluetooth connected** and quit the emulator before using `--launch`.
-
-```sh
-python3 tools/macos_sdl_pad.py --app /Applications/Ryujinx.app --launch
-```
-
-The helper uses the emulator's bundled SDL library to read the actual joystick identifier, verify the four axes, 14 buttons and D-pad hat, and report whether SDL exposes rumble. It launches one emulator session with a mapping for that identifier. The default vendor and product target is `0075:0100`, observed on a Galaxy S24 Ultra. For another phone, pass its IDs with `--vid-pid VVVV:PPPP`. Omit `--launch` to inspect the device without starting the emulator. An SDL mapping provides input bindings. Bluetooth rumble still depends on hardware identification and driver support.
+![Preview of the full-screen Combined racing controls](docs/combined-racing-preview.png)
 
 ## Controller profiles
 
@@ -124,7 +99,7 @@ Open the layout editor and choose **Settings → Layout → Button gestures**. W
 
 ### Game rumble
 
-Use **Settings → Feedback → Game rumble** to enable **DSU rumble**, adjust its intensity, and test the phone motor. Touch haptics have a separate setting. Game rumble requires a client that sends the unofficial DSU motor messages. Reconnect the client after enabling the option if it already queried motor support. Diagnostics counts rumble commands accepted from subscribed clients. Astris support for the extension remains unverified.
+In **Settings → Feedback → Game rumble**, turn on **Bluetooth rumble** or **DSU rumble**, depending on which connection you selected on Play. Use **Test vibration** to check the phone motor. Touch haptics have their own switch. The Wi-Fi bridge supports the optional DSU motor extension. Direct DSU game rumble from Astris remains unverified. If a DSU client checked motor support before you enabled rumble, reconnect it.
 
 In **Settings → Feedback → Game rumble → Rumble playback**, choose **Peanuts Native · Experimental** to try its Android motor envelope. It applies the slider to the signal before the square-root intensity curve, preserves brief peaks, and uses two-second motor pulses renewed after one second at steady intensity. Over Bluetooth, it combines the energy from both motors and both frequency bands. The DSU extension carries scalar motor levels, so it uses the same envelope on NexusPad’s existing strongest-motor signal. **NexusPad** is the default playback mode and uses the 1.4.2 envelope. Use the same intensity slider setting for both runs to compare the algorithms.
 
@@ -198,51 +173,8 @@ One UDP worker owns its selector and buffers. It uses a monotonic deadline and s
 
 The `app` module hosts Compose screens, the native pointer surface and Android sensors. Each pointer holds its control until release or cancellation, even if the surface changes size. A touch that starts just outside an unoccupied stick can grab it immediately. Profiles with Swipe buttons enabled allow a finger to press a secondary button while holding its original one. Duplicate mappings aggregate by source, and physical axis mapping is tested independently of Android. Profiles use versioned JSON persisted through SharedPreferences. Bluetooth uses the same input snapshot and a separate 60 Hz HID worker. A missing stop report expires after 250 ms, and leaving gameplay or disconnecting clears the motor and controller state. [Protocol and license notes](docs/references.md)
 
-## Verification and limitations
+## Compatibility and testing
 
-Version 1.4.3 adds a selectable Peanuts Native rumble experiment. JVM tests cover sustained quiet rumble, repeated weak peaks, stop and release behavior, Bluetooth motor mixing, and persistence of the playback selection.
-
-Version 1.4.1 fixes dropped touchscreen taps when a physical volume key and a touchscreen button share the same mapping. Regression tests cover individual short taps, quick alternation in both directions, overlapping holds, cancellation, and taps on the drawn edge of wide buttons. The UDP integration test verifies two separate CRC-checked L presses when a volume tap is followed immediately by a touchscreen tap at 60 Hz.
-
-Version 1.4.2 adds peak retention, quiet-effect gain, and rumble diagnostics. The JVM suite tests short pulses, release timing, amplitude limits, and UDP peak retention. Version 1.4.0 adds experimental Bluetooth HID and Switch-format game rumble. Tests cover both HID input formats, descriptor lengths, initialization replies, malformed packets, vibration enable and stop, and Bluetooth settings persistence.
-
-Version 1.3.2 routes mapped volume keys before the focused view, sends hardware key edges promptly, and protects short taps from falling between packets. It keeps volume buttons held if Android cancels a separate touchscreen gesture. The touch haptic slider now increases pulse duration at higher settings. The 59 automated tests include a CRC-checked UDP test for a brief L tap at 60 Hz and regressions for normal release, repeated keys, and touch cancellation.
-
-Version 1.3.3 adds immediate fixed-stick pickup, a wider floating-stick reach, and configurable haptic signatures. The 62 automated tests cover rim pickup, floating origin, independent release, and haptic profile migration. Stick feel and vibration strength depend on the phone and have not been measured on physical hardware.
-
-Version 1.3 adds adjustable square snapping, pinch resizing, face-button rollover and optional DSU game rumble. Version 1.3.1 uses the final lift coordinates to finish editor drags and pinches. The automated suite covers button overlap, independent finger releases, D-pad diagonals, edge-safe snapping and settings persistence. Independent wire fixtures and UDP tests verify motor discovery, subscription matching, explicit stop, command timeout and server shutdown.
-
-The signed 1.3.1 APK upgraded 1.3.0 on an Android 15 emulator. A drag with different move and lift coordinates landed on the grid line nearest the lift. A two-finger pinch resized the selected control on that same canvas. The Android loopback client verified the A, A+B and B transitions from one rolling thumb while another held steering, followed by neutral on release. It validated 255 DSU frames for that gesture.
-
-The 1.2.0 debug and signed release builds passed 46 JVM tests and Android lint reported zero errors. The new input tests cover holding the original button while entering and leaving other buttons, independent pressure and release for two fingers, steering during a swipe, macro isolation, and saving the option per profile.
-
-On an Android 15 emulator, Edit, Test, and gameplay used the same controller bounds. After enabling and saving Swipe buttons in the editor, an injected two-finger gesture held steering and A, slid onto B and then R, released the buttons, and finally centered steering. The Android loopback client validated the resulting transitions across 293 DSU frames. After exiting gameplay, the Play preview visibly highlighted A while held.
-
-Version 1.1.1 fixes stick capture around the edge of a touch target and preserves active touches through harmless layout changes. It handles Android palm rejection for individual fingers and prevents a non-owning combined stick from clearing the active stick’s output when it returns to center. Diagnostics shows missed scheduling ticks and the longest gap between successful sends since server start. These figures describe the device’s UDP sender. The Python client measures packet arrivals.
-
-For 1.1.1, the debug and optimized release APKs built, all 40 JVM tests passed, and Android lint reported zero errors. Two concurrent Python clients each received 1,247 valid packets in ten seconds at a configured 125 Hz over JVM loopback, with zero counter gaps, reordered packets, or duplicates. The JVM suite also verifies that the same client endpoint can rejoin after expiry and continue receiving increasing packet numbers.
-
-The signed 1.1.1 APK installed over 1.1.0 on an Android 15 emulator. An injected two-finger gesture began just outside the left stick, slid into it, and held A with the second finger. Android loopback received 187 CRC-checked DSU frames covering left and right steering while A was held, continued steering after A was lifted, and neutral after the stick was released. System UI interruptions prevented a valid side-by-side gesture recording on 1.1.0.
-
-The debug and unsigned optimized release APKs built successfully. The debug APK’s signature verified, all 35 JVM tests passed, and Android lint reported zero errors. The JVM suite uses fixed wire fixtures generated from the protocol layout with Python `struct` and `zlib`, plus real UDP sockets for discovery, streaming, concurrent subscribers, timeout and shutdown checks. It also covers pointer cancellation, source aggregation, analog ownership, profile migrations, and macro tap and hold timing. Version 1.0.1 fixes a crash while saving profiles and settings. Version 1.0.2 restores readable text on dark backgrounds, improves controls and compact layouts, and includes contrast regression tests. Version 1.1.0 adds button macros with a holdable final output. A loopback DSU client verified ordered R and A packets, the release between them, and pressure data for both tap and hold. The signed 1.1.0 APK was also installed over 1.0.2 on an Android 15 emulator. An R → A macro configured in the editor produced a short A tap and a held A signal which cleared on release in the received DSU stream. The JVM persistence tests now use Android’s JSON API to check the same calls the app makes on a phone.
-
-The independent Python client received and decoded the expected DSU data across all five rates in four-second JVM loopback runs.
-
-| Configured Hz | Measured Hz | Inter-arrival SD | Counter gaps |
-| ---: | ---: | ---: | ---: |
-| 60 | 60.03 | 3.191 ms | 0 |
-| 100 | 99.59 | 2.923 ms | 0 |
-| 125 | 124.54 | 2.266 ms | 0 |
-| 200 | 197.85 | 1.412 ms | 0 |
-| 250 | 248.78 | 0.929 ms | 0 |
-
-A separate run during release compilation measured 51.74 Hz at a 60 Hz setting, with zero counter gaps. The scheduler skips overdue ticks under load. These measurements describe the host UDP stream.
-
-The cloud Android 17 emulator initially failed its free-disk check. It later started in software mode, but Android’s system process restarted during boot because the system image reported an invalid Advanced Protection feature flag. The package manager could not complete APK installation on that image. The signed 1.0.2 build installed on an Android 15 emulator, where the Play, Profiles, Network and Controller screens were opened and their text was inspected. To reproduce an Android smoke test on a workstation, boot an Android 17 device in Android Studio Device Manager and install the APK with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Grant Nearby devices when prompted, open the app and start the server. Forward the emulator’s UDP port using `adb emu redir add udp:26760:26760`, then run the Python client against `127.0.0.1`. In Combined racing, hold a diagonal, hold Drift or Item with another touch, and verify in the client that both axes and the independent button appear. Release the owning stick, then leave gameplay and check that the released inputs return to neutral.
-
-- Physical Android phone testing remains outstanding. Astris multiplayer, touchscreen ergonomics, battery life and end-to-end latency require separate device validation.
-- Native gyro requires a gyroscope. Tilt steering requires a rotation-vector or fused gravity sensor, and its neutral reference requires an upright hold.
-- Standard gamepad data sets the two DSU touch contacts inactive. Rumble uses a single phone vibrator, combining the two virtual motor channels by their strongest intensity.
-- Android can reserve system gestures and can ignore an app’s landscape request on large displays. The UI uses safe display insets and normalized control positions.
+Wi-Fi DSU sends buttons, sticks, triggers and native motion to full-input clients. Motion-only clients read the sensor fields. Bluetooth gamepad support depends on the phone and host, and game rumble depends on the host sending a compatible signal. The [verification notes](docs/verification.md) list what has been tested and where device testing is still needed.
 
 See the [third-party license and source notes](docs/references.md). NexusPad is released under the [MIT License](LICENSE).
