@@ -1,0 +1,463 @@
+package dev.droidoller
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.droidoller.core.Axis
+import dev.droidoller.core.Button
+import dev.droidoller.core.ButtonMacro
+import dev.droidoller.core.Configuration
+import dev.droidoller.core.Control
+import dev.droidoller.core.ControlKind
+import dev.droidoller.core.Curve
+import dev.droidoller.core.HapticStyle
+import dev.droidoller.core.Labels
+import dev.droidoller.core.Profile
+import dev.droidoller.core.Shape
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Locale
+
+private enum class ButtonGesture(val label: String) {
+    DIRECT("Direct press"),
+    SWIPE("Hold and swipe"),
+    ROLL("Roll between face buttons"),
+}
+
+internal data class ProfileDocuments(val import: () -> Unit, val export: (Profile) -> Unit)
+
+@Composable
+internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments {
+    val scope = rememberCoroutineScope()
+    var export by remember { mutableStateOf<Profile?>(null) }
+    val reader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = checkNotNull(activity.contentResolver.openInputStream(uri)) { "Could not open this file." }
+                    val text = source.use { file ->
+                        val bytes = ByteArrayOutputStream()
+                        val buffer = ByteArray(4096)
+                        while (true) {
+                            val length = file.read(buffer)
+                            if (length < 0) break
+                            require(bytes.size() + length <= Configuration.MAX_BYTES) { "Profile files are limited to 256 KiB." }
+                            bytes.write(buffer, 0, length)
+                        }
+                        bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+                    }
+                    Configuration.import(text)
+                }
+            }
+            result.fold(onSuccess = { activity.addProfile(it) },
+                onFailure = { activity.inform("Import failed. ${it.message?.take(120).orEmpty()}") })
+        }
+    }
+    val writer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val profile = export
+        export = null
+        if (uri == null || profile == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(activity.contentResolver.openOutputStream(uri, "wt")) { "Could not open the destination." }
+                        .use { it.write(Configuration.export(profile).toByteArray(Charsets.UTF_8)) }
+                }
+            }
+            activity.inform(if (result.isSuccess) "Profile exported." else "Export failed. ${result.exceptionOrNull()?.message.orEmpty()}")
+        }
+    }
+    return ProfileDocuments({ reader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        { value ->
+            export = value
+            val filename = value.name.replace(Regex("[^a-zA-Z0-9_-]+"), "-").trim('-').ifBlank { "droidoller-profile" }
+            writer.launch("$filename.json")
+        })
+}
+
+private class History(profile: Profile) {
+    var current by mutableStateOf(profile)
+        private set
+    private val undo = mutableStateListOf<Profile>()
+    private val redo = mutableStateListOf<Profile>()
+    private var beforeGesture: Profile? = null
+    val canUndo get() = undo.isNotEmpty()
+    val canRedo get() = redo.isNotEmpty()
+
+    fun edit(next: Profile, transient: Boolean = false) {
+        if (next == current) return
+        if (transient) {
+            if (beforeGesture == null) beforeGesture = current
+        } else {
+            finish()
+            record(current)
+        }
+        current = next
+    }
+
+    fun finish(cancelled: Boolean = false) {
+        val prior = beforeGesture ?: return
+        beforeGesture = null
+        if (cancelled) current = prior else if (prior != current) record(prior)
+    }
+
+    private fun record(prior: Profile) {
+        if (undo.size == 40) undo.removeAt(0)
+        undo.add(prior)
+        redo.clear()
+    }
+
+    fun undo() {
+        finish()
+        if (undo.isEmpty()) return
+        redo.add(current)
+        current = undo.removeAt(undo.lastIndex)
+    }
+
+    fun redo() {
+        finish()
+        if (redo.isEmpty()) return
+        undo.add(current)
+        current = redo.removeAt(redo.lastIndex)
+    }
+}
+
+@Composable
+internal fun Editor(activity: MainActivity) {
+    val history = remember(activity.profile.id) { History(activity.profile) }
+    val current = history.current
+    var selected by remember { mutableStateOf<String?>(null) }
+    val gridDp = if (activity.settings.snapToGrid) activity.settings.gridDp else 0
+    var testing by remember { mutableStateOf(false) }
+    var inspectorOpen by remember { mutableStateOf(false) }
+    var layoutSettings by remember { mutableStateOf(true) }
+    var exit by remember { mutableStateOf(false) }
+    var reset by remember { mutableStateOf(false) }
+    val selectedControl = current.controls.firstOrNull { it.id == selected }
+    val returnScreen = activity.editorReturnScreen
+    val backLabel = when (returnScreen) {
+        Screen.PROFILES -> "Profiles"
+        Screen.SETTINGS -> "Settings"
+        else -> "Play"
+    }
+    val close = {
+        if (current != activity.profile) exit = true else activity.show(returnScreen)
+    }
+    BackHandler { if (testing) testing = false else close() }
+    if (exit || reset) {
+        AlertDialog(onDismissRequest = { exit = false; reset = false },
+            title = { Text(if (exit) "Discard layout changes?" else "Reset layout?") },
+            text = { Text(if (exit) "Your saved profile will be kept." else "Restore the preset controls and settings. You can undo this in the editor.") },
+            confirmButton = { TextButton(onClick = {
+                if (exit) activity.show(returnScreen) else history.edit(Configuration.reset(history.current))
+                exit = false
+                reset = false
+            }) { Text(if (exit) "Discard" else "Reset") } },
+            dismissButton = { TextButton(onClick = { exit = false; reset = false }) { Text("Cancel") } })
+    }
+
+    fun updateControl(control: Control, transient: Boolean = false) {
+        history.edit(history.current.copy(controls = history.current.controls.map {
+            if (it.id == control.id) control else it
+        }), transient)
+    }
+    fun addControl(kind: ControlKind, copied: Control? = null) {
+        val profile = history.current
+        if (profile.controls.size >= Configuration.MAX_CONTROLS) {
+            activity.inform("The layout supports up to ${Configuration.MAX_CONTROLS} controls.")
+            return
+        }
+        val id = Configuration.newId()
+        val control = if (copied == null) {
+            Control(id, kind, .5f, .5f, if (kind == ControlKind.BUTTON) .10f else .145f)
+        } else copied.copy(id = id, x = (copied.x + .045f).coerceAtMost(1f), y = (copied.y + .05f).coerceAtMost(1f))
+        history.edit(profile.copy(controls = profile.controls + control))
+        selected = id
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = GamepadSidePadding)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = GamepadHeaderHeight), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = close) { Text("‹  $backLabel") }
+            Text(current.name, modifier = Modifier.weight(1f), color = TextBright, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            if (!testing) TextButton(onClick = {
+                history.finish()
+                layoutSettings = selectedControl == null
+                inspectorOpen = true
+            }) { Text("Settings") }
+            TextButton(onClick = {
+                history.finish()
+                testing = !testing
+            }) { Text(if (testing) "Edit" else "Test") }
+            Button(onClick = {
+                history.finish()
+                activity.updateProfile(history.current)
+                activity.show(returnScreen)
+            }, shape = ActionCorner) { Text("Save") }
+        }
+        HorizontalDivider(color = PanelAlt)
+        ControllerSurface(current, Modifier.fillMaxWidth().weight(1f), activity,
+            mode = if (testing) SurfaceMode.TEST else SurfaceMode.EDIT,
+            selection = selected, gridDp = gridDp, onSelect = {
+                history.finish()
+                selected = it
+            }, onMove = { id, x, y ->
+                history.current.controls.firstOrNull { it.id == id }?.let {
+                    updateControl(it.copy(x = x, y = y), true)
+                }
+            }, onResize = { id, size ->
+                history.current.controls.firstOrNull { it.id == id }?.let { updateControl(it.copy(size = size), true) }
+            }, onDragEnd = history::finish)
+    }
+
+    if (inspectorOpen) {
+        Dialog(onDismissRequest = { inspectorOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f).fillMaxHeight(.88f),
+                    color = Panel, shape = ActionCorner, tonalElevation = 0.dp) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            SelectionChip("Layout", layoutSettings || selectedControl == null) { layoutSettings = true }
+                            Spacer(Modifier.width(6.dp))
+                            if (selectedControl != null) {
+                                SelectionChip("Selected control", !layoutSettings) { layoutSettings = false }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { inspectorOpen = false }) { Text("Done") }
+                        }
+                        val scroll = rememberScrollState()
+                        LaunchedEffect(layoutSettings, selected) { scroll.scrollTo(0) }
+                        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!layoutSettings && selectedControl != null) {
+                                key(selectedControl.id) {
+                                    ControlInspector(selectedControl, current, ::updateControl, { history.finish() },
+                                        duplicate = { addControl(selectedControl.kind, selectedControl) }, remove = {
+                                            history.edit(history.current.copy(
+                                                controls = history.current.controls.filter { it.id != selected }))
+                                            selected = null
+                                            layoutSettings = true
+                                        })
+                                }
+                            } else {
+                                PanelGroup("Buttons and sticks") {
+                                    val gesture = when {
+                                        current.swipeButtons -> ButtonGesture.SWIPE
+                                        current.rollButtons -> ButtonGesture.ROLL
+                                        else -> ButtonGesture.DIRECT
+                                    }
+                                    Choice("Button gestures", gesture, ButtonGesture.entries, { it.label }) {
+                                        history.edit(history.current.copy(swipeButtons = it == ButtonGesture.SWIPE,
+                                            rollButtons = it == ButtonGesture.ROLL))
+                                    }
+                                    if (gesture == ButtonGesture.SWIPE) {
+                                        Hint("Hold one regular button and slide onto another to press both.")
+                                    } else if (gesture == ButtonGesture.ROLL) {
+                                        Hint("Slide between face buttons to switch presses. The space between close buttons can press both.")
+                                    }
+                                    Choice("Button labels", current.labels, Labels.entries, { it.display() }) {
+                                        history.edit(history.current.copy(labels = it))
+                                    }
+                                    Toggle("Combined sticks", current.combined) {
+                                        history.edit(history.current.copy(combined = it))
+                                    }
+                                    if (current.combined) {
+                                        Choice("Combined X", current.combinedX, Axis.entries, ::axisName) {
+                                            history.edit(history.current.copy(combinedX = it))
+                                        }
+                                        Choice("Combined Y", current.combinedY, Axis.entries, ::axisName) {
+                                            history.edit(history.current.copy(combinedY = it))
+                                        }
+                                    }
+                                }
+                                PanelGroup("Layout tools") {
+                                    Toggle("Snap to grid", activity.settings.snapToGrid) {
+                                        activity.applySettings(activity.settings.copy(snapToGrid = it))
+                                    }
+                                    if (activity.settings.snapToGrid) {
+                                        Choice("Spacing", activity.settings.gridDp, Configuration.GRID_SPACING, { "$it dp" }) {
+                                            activity.applySettings(activity.settings.copy(gridDp = it))
+                                        }
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        TextButton(onClick = history::undo, enabled = history.canUndo) { Text("Undo") }
+                                        TextButton(onClick = history::redo, enabled = history.canRedo) { Text("Redo") }
+                                        TextButton(onClick = {
+                                            addControl(ControlKind.BUTTON)
+                                            inspectorOpen = false
+                                        }) {
+                                            Text("+ Button")
+                                        }
+                                        TextButton(onClick = {
+                                            addControl(ControlKind.STICK)
+                                            inspectorOpen = false
+                                        }) {
+                                            Text("+ Stick")
+                                        }
+                                        TextButton(onClick = {
+                                            addControl(ControlKind.DPAD)
+                                            inspectorOpen = false
+                                        }) {
+                                            Text("+ D-pad")
+                                        }
+                                        TextButton(onClick = {
+                                            history.edit(history.current.copy(
+                                                controls = history.current.controls.map { it.copy(x = 1f - it.x) }))
+                                        }) { Text("Mirror") }
+                                        TextButton(onClick = {
+                                            inspectorOpen = false
+                                            reset = true
+                                        }) { Text("Reset") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlInspector(
+    c: Control, profile: Profile, update: (Control, Boolean) -> Unit, finish: () -> Unit,
+    duplicate: () -> Unit, remove: () -> Unit,
+) {
+    if (c.kind == ControlKind.BUTTON) {
+        ButtonActions(c, profile.labels) { update(it, false) }
+    }
+    PanelGroup(c.label.ifBlank { c.kind.display() }) {
+        OutlinedTextField(c.label, { value ->
+            if (value.length <= 24 && value.none { it.isISOControl() }) update(c.copy(label = value), true)
+        }, Modifier.fillMaxWidth(), label = { Text("Custom label") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { finish() }))
+        Meter("Radius", c.size, .035f.. .28f, percent(c.size),
+            { update(c.copy(size = it), true) }, finish)
+        Meter("Opacity", c.opacity, .15f..1f, percent(c.opacity),
+            { update(c.copy(opacity = it), true) }, finish)
+        Choice("Color", c.color, (listOf(0xff19212a.toInt(), 0xff132d36.toInt(), 0xff27243a.toInt(),
+            0xff363016.toInt(), 0xff3b2329.toInt(), 0xff253826.toInt()) + c.color).distinct(), {
+            when (it) {
+                0xff19212a.toInt() -> "Graphite"
+                0xff132d36.toInt() -> "Teal"
+                0xff27243a.toInt() -> "Violet"
+                0xff363016.toInt() -> "Gold"
+                0xff3b2329.toInt() -> "Rose"
+                0xff253826.toInt() -> "Fern"
+                else -> String.format(Locale.ROOT, "#%06X", it and 0xffffff)
+            }
+        }) { update(c.copy(color = it), false) }
+        Toggle("Hide control", c.hidden) { update(c.copy(hidden = it), false) }
+        if (c.kind == ControlKind.DPAD) HapticChoice(c) { update(it, false) }
+        if (c.kind == ControlKind.STICK) {
+            val s = c.stick
+            Toggle("Use combined mapping", s.combined) { update(c.copy(stick = s.copy(combined = it)), false) }
+            Choice("Horizontal axis", s.xAxis, Axis.entries, ::axisName) { update(c.copy(stick = s.copy(xAxis = it)), false) }
+            Choice("Vertical axis", s.yAxis, Axis.entries, ::axisName) { update(c.copy(stick = s.copy(yAxis = it)), false) }
+            Toggle("Invert horizontal", s.invertX) { update(c.copy(stick = s.copy(invertX = it)), false) }
+            Toggle("Invert vertical", s.invertY) { update(c.copy(stick = s.copy(invertY = it)), false) }
+            Toggle("Floating origin", s.floating) { update(c.copy(stick = s.copy(floating = it)), false) }
+            Choice("Response curve", s.curve, Curve.entries, { it.display() }) { update(c.copy(stick = s.copy(curve = it)), false) }
+            Choice("Normalization", s.shape, Shape.entries, { it.display() }) { update(c.copy(stick = s.copy(shape = it)), false) }
+            Meter("Sensitivity", s.sensitivity, .25f..3f, factor(s.sensitivity),
+                { update(c.copy(stick = s.copy(sensitivity = it)), true) }, finish)
+            Meter("Deadzone", s.deadzone, 0f.. .6f, percent(s.deadzone),
+                { update(c.copy(stick = s.copy(deadzone = it)), true) }, finish)
+            Meter("Movement range", s.range, .25f..2f, percent(s.range),
+                { update(c.copy(stick = s.copy(range = it)), true) }, finish)
+        }
+        FlowRow {
+            TextButton(onClick = duplicate) { Text("Duplicate") }
+            TextButton(onClick = remove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun ButtonActions(control: Control, labels: Labels, update: (Control) -> Unit) {
+    val macro = control.macro
+    val names: (Button) -> String = { buttonName(it, labels) }
+    PanelGroup("Button actions") {
+        Choice(if (macro == null) "DSU button" else "First output", control.button, Button.entries, names) {
+            update(control.copy(button = it))
+        }
+        HapticChoice(control, update)
+        Toggle("Button macro", macro != null) { enabled ->
+            update(control.copy(macro = if (enabled) ButtonMacro() else null))
+        }
+        if (macro == null) {
+            Toggle("Use touch pressure", control.pressure) { update(control.copy(pressure = it)) }
+            return@PanelGroup
+        }
+
+        Hint("A tap plays the sequence once. Keep your finger down to hold the final output.")
+        for ((index, output) in macro.followUps.withIndex()) {
+            val label = if (index == macro.followUps.lastIndex) "Final output" else "Output ${index + 2}"
+            Choice(label, output, Button.entries, names) { button ->
+                val outputs = macro.followUps.toMutableList()
+                outputs[index] = button
+                update(control.copy(macro = macro.copy(followUps = outputs)))
+            }
+        }
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(
+                onClick = { update(control.copy(macro = macro.copy(followUps = macro.followUps + Button.EAST))) },
+                enabled = macro.followUps.size < ButtonMacro.MAX_FOLLOW_UPS,
+            ) { Text("Add output") }
+            if (macro.followUps.size > 1) {
+                TextButton(onClick = {
+                    update(control.copy(macro = macro.copy(followUps = macro.followUps.dropLast(1))))
+                }) { Text("Remove last") }
+            }
+        }
+
+        val lengths = (listOf(40, 60, 80, 100, 150, 200, 300, 500) + macro.tapMillis).distinct().sorted()
+        Choice("Tap length", macro.tapMillis, lengths, { "$it ms" }) {
+            update(control.copy(macro = macro.copy(tapMillis = it)))
+        }
+    }
+}
+
+@Composable
+private fun HapticChoice(control: Control, update: (Control) -> Unit) {
+    Choice("Haptic feel", control.haptic, HapticStyle.entries, { it.label }) {
+        update(control.copy(haptic = it))
+    }
+}
+
+internal fun axisName(axis: Axis) = when (axis) {
+    Axis.LX -> "Left X"
+    Axis.LY -> "Left Y"
+    Axis.RX -> "Right X"
+    Axis.RY -> "Right Y"
+    Axis.NONE -> "Unmapped"
+}
+
+internal fun buttonName(button: Button, labels: Labels) = when (button) {
+    Button.EAST, Button.SOUTH, Button.WEST, Button.NORTH ->
+        "${button.label(labels)} · ${button.display()}"
+    Button.LEFT, Button.RIGHT, Button.UP, Button.DOWN -> "D-pad ${button.display().lowercase()}"
+    else -> button.label(labels)
+}
+
+internal fun Enum<*>.display() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+internal fun percent(value: Float) = "${(value * 100).toInt()}%"
+internal fun factor(value: Float) = String.format(Locale.ROOT, "%.2f×", value)

@@ -3,18 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "dev.nexuspad"
+    namespace = "dev.droidoller"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "dev.nexuspad"
+        applicationId = "dev.droidoller"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.4.3"
+        versionCode = 15
+        versionName = "1.4.4"
     }
     buildFeatures { compose = true }
     buildTypes {

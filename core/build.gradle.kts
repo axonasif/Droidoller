@@ -14,5 +14,5 @@ tasks.register<JavaExec>("serveFixture") {
     group = "verification"
     description = "Run a deterministic DSU controller for the standalone Python client."
     classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("dev.nexuspad.core.ServeFixtureKt")
+    mainClass.set("dev.droidoller.core.ServeFixtureKt")
 }

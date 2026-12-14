@@ -1,10 +1,10 @@
-# NexusPad Mac gamepad bridge
+# Droidoller Mac gamepad bridge
 
-The Mac bridge is a DSU client. It reads input from NexusPad’s Wi-Fi server on Android and publishes a virtual Xbox controller for Mac games. It can pass game rumble back to the phone using NexusPad’s optional DSU rumble extension. If your emulator already accepts full DSU input, you can [connect it directly to the phone](../docs/macos.md#astris-over-wi-fi-dsu).
+The Mac bridge is a DSU client. It reads input from Droidoller’s Wi-Fi server on Android and publishes a virtual Xbox controller for Mac games. It can pass game rumble back to the phone using Droidoller’s optional DSU rumble extension. If your emulator already accepts full DSU input, you can [connect it directly to the phone](../docs/macos.md#astris-over-wi-fi-dsu).
 
 ## Set up once
 
-Use macOS 15 or later for Astris. The bridge requires Python 3.9 or later. From [the NexusPad repository](https://github.com/github-activity/NexusPad), choose **Code → Download ZIP**, extract it, and open Terminal in that folder. The commands below assume you are in the repository root, where the `tools` folder is visible. If you have a standalone bridge archive, open its extracted folder and omit `tools/` from the Python commands.
+Use macOS 15 or later for Astris. The bridge requires Python 3.9 or later. From this repository’s GitHub page, choose **Code → Download ZIP**, extract it, and open Terminal in that folder. The commands below assume you are in the repository root, where the `tools` folder is visible. If you have a standalone bridge archive, open its extracted folder and omit `tools/` from the Python commands.
 
 ```sh
 python3 tools/macos_gamepad_bridge.py --install-ojd
@@ -29,4 +29,4 @@ In OpenJoystickDriver, use **Grant Access** if it asks for Accessibility or Inpu
 
 If the phone stops sending, the bridge centers the controller within 250 ms. Rumble requires both the macOS virtual controller to receive an effect and the phone’s DSU rumble setting to be on. When the phone accepts rumble commands, the bridge prints **Phone accepts game rumble**. Check **Diagnostics** for accepted DSU rumble commands on the phone after triggering an effect in the game. Use `--no-rumble` for input only. The bridge forwards stick axes and trigger pressure. Tilt steering works through the stick axis. The virtual Xbox profile carries no native motion.
 
-Loopback tests used both a DSU fixture and a running Kotlin NexusPad server. With a simulated virtual-controller broker, the Kotlin server received a game rumble request at full strength followed by a stop. The public archive and embedded driver image matched their SHA-256 digests. macOS virtual-device creation, recognition in Astris and physical vibration still need a Mac and phone test.
+Loopback tests used both a DSU fixture and a running Kotlin Droidoller server. With a simulated virtual-controller broker, the Kotlin server received a game rumble request at full strength followed by a stop. The public archive and embedded driver image matched their SHA-256 digests. macOS virtual-device creation, recognition in Astris and physical vibration still need a Mac and phone test.

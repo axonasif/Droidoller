@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect a NexusPad HID device and optionally launch an emulator with its SDL mapping."""
+"""Inspect a Droidoller HID device and optionally launch an emulator with its SDL mapping."""
 
 import argparse
 import ctypes as c
@@ -22,7 +22,7 @@ CONTROLS = (
 )
 ASTRIS_MESSAGE = (
     "Astris uses Apple GameController. This SDL helper is for SDL-based emulators such as Ryujinx. "
-    "In Astris, use NexusPad's Wi-Fi DSU mode or a controller listed in macOS Game Controllers."
+    "In Astris, use Droidoller's Wi-Fi DSU mode or a controller listed in macOS Game Controllers."
 )
 
 
@@ -131,8 +131,8 @@ def phone_mappings(sdl, selected):
         axes, buttons, hats = sdl.layout(device)
         print(f"  Raw controls: {axes} axes, {buttons} buttons, {hats} hats")
         if (axes, buttons, hats) != (4, 14, 1):
-            raise RuntimeError("This joystick layout differs from the NexusPad Bluetooth HID descriptor.")
-        mapping = f"{guid},NexusPad Bluetooth,{CONTROLS}"
+            raise RuntimeError("This joystick layout differs from the Droidoller Bluetooth HID descriptor.")
+        mapping = f"{guid},Droidoller Bluetooth,{CONTROLS}"
         rumble = sdl.apply_mapping(device, mapping)
         capability = {True: "supported", False: "unavailable", None: "unknown"}[rumble]
         print(f"  SDL mapping verified. Rumble: {capability}")
@@ -176,14 +176,14 @@ def main():
             print(f"Using SDL {3 if sdl.v3 else 2} at {library}", flush=True)
             mappings = phone_mappings(sdl, args.vid_pid.lower())
         if not mappings:
-            raise RuntimeError("Phone not found by SDL. Keep NexusPad on its Play screen with Bluetooth connected.")
+            raise RuntimeError("Phone not found by SDL. Keep Droidoller on its Play screen with Bluetooth connected.")
 
         if args.launch:
             executable = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
             env = dict(os.environ)
             old_mapping = env.get("SDL_GAMECONTROLLERCONFIG", "")
             env["SDL_GAMECONTROLLERCONFIG"] = "\n".join(filter(None, [old_mapping, *mappings]))
-            print(f"Launching {bundle.name} with the NexusPad mapping.", flush=True)
+            print(f"Launching {bundle.name} with the Droidoller mapping.", flush=True)
             os.execve(executable, [str(executable)], env)
         else:
             print("\n".join(mappings))

@@ -1,14 +1,14 @@
-# NexusPad
+# Droidoller
 
-NexusPad turns an Android phone into a wireless touchscreen gamepad. It sends DSU/Cemuhook 1001 over UDP directly to an emulator on the local network. Each phone has its own address and controller identity, so two phones can both serve slot 0 on port 26760. An experimental Bluetooth mode can also send controller input and receive Switch-compatible rumble from supported hosts.
+Droidoller turns an Android phone into a wireless touchscreen gamepad. It sends DSU/Cemuhook 1001 over UDP directly to an emulator on the local network. Each phone has its own address and controller identity, so two phones can both serve slot 0 on port 26760. An experimental Bluetooth mode can also send controller input and receive Switch-compatible rumble from supported hosts.
 
-NexusPad is built with native Kotlin and Jetpack Compose Material 3. Gameplay uses an immersive, AMOLED-black native touch surface. The app runs on Android 8.0 and later, compiles against the stable Android 17.2 SDK, and targets Android 17 behavior. Android 17 requires Nearby devices access for local UDP. The app uses local storage and works without internet access, accounts or a desktop companion.
+Droidoller is built with native Kotlin and Jetpack Compose Material 3. Gameplay uses an immersive, AMOLED-black native touch surface. The app runs on Android 8.0 and later, compiles against the stable Android 17.2 SDK, and targets Android 17 behavior. Android 17 requires Nearby devices access for local UDP. The app uses local storage and works without internet access, accounts or a desktop companion.
 
-## Install NexusPad
+## Install Droidoller
 
-- Download a signed APK from [Releases](https://github.com/github-activity/NexusPad/releases). If a signed release is unavailable, open a successful [Android workflow run](https://github.com/github-activity/NexusPad/actions/workflows/android.yml), download **NexusPad-debug** from **Artifacts**, and extract `app-debug.apk`. GitHub may require you to sign in for artifact downloads.
-- On your Android phone, open the APK and allow installation from that source if Android asks. NexusPad requires Android 8.0 or later. Bluetooth mode requires Android 9 or later and a phone that supports the Bluetooth HID Device profile.
-- Use the signed release build to update a signed release installation and keep your profiles. If switching between debug and release builds, export your profiles before uninstalling the old build.
+- On the project’s GitHub page, open **Releases** and download the signed APK. If a signed release is unavailable, open **Actions → Android**, choose a successful run, download **Droidoller-debug** from **Artifacts**, and extract `app-debug.apk`. GitHub may require you to sign in for artifact downloads.
+- On your Android phone, open the APK and allow installation from that source if Android asks. Droidoller requires Android 8.0 or later. Bluetooth mode requires Android 9 or later and a phone that supports the Bluetooth HID Device profile.
+- Droidoller 1.4.4 has a new Android app identity and installs separately from earlier builds. To bring over a controller layout, export its profile from the earlier app and import the JSON under **Profiles** in Droidoller. Future signed Droidoller releases can update this installation in place.
 
 ## Choose a connection
 
@@ -25,9 +25,9 @@ NexusPad is built with native Kotlin and Jetpack Compose Material 3. Gameplay us
 ### Start the Wi-Fi DSU server on Android
 
 1. Put the phone and computer on the same local network. A phone hotspot can also work. The connection can run without internet access.
-2. In NexusPad, open **Play**, select **Wi-Fi DSU** and choose a profile. **Standard gamepad** is a good starting point. Use **Local connection → Start server** to copy the address first, or tap **Start & play** to start the server and enter gameplay together. On Android 17, allow **Nearby devices** if asked.
+2. In Droidoller, open **Play**, select **Wi-Fi DSU** and choose a profile. **Standard gamepad** is a good starting point. Use **Local connection → Start server** to copy the address first, or tap **Start & play** to start the server and enter gameplay together. On Android 17, allow **Nearby devices** if asked.
 3. Copy the address under **Local connection**, or tap the address at the top of the gameplay screen. For `192.168.1.105:26760`, enter `192.168.1.105` as the host and `26760` as the port in the computer’s DSU client. Use **slot 0** if the client asks. Use the actual address and port shown on your phone.
-4. Open the client and check for **1 subscribed** on the phone. **Listening** means NexusPad is waiting for a client. Tap **Play** if you started the server from the connection panel, then move a stick and verify it registers in the client’s controller settings.
+4. Open the client and check for **1 subscribed** on the phone. **Listening** means Droidoller is waiting for a client. Tap **Play** if you started the server from the connection panel, then move a stick and verify it registers in the client’s controller settings.
 5. Use **Exit** to leave gameplay. To end the Wi-Fi connection, tap **Stop server** under **Local connection** or **Settings → Network**.
 
 The Android phone is the DSU server. The computer is the client, whether it runs an emulator directly, the optional Mac bridge, or the Python diagnostic tool. Each phone uses its own IP address. Two phones can both use UDP port **26760** and **slot 0**.
@@ -37,8 +37,6 @@ The Android phone is the DSU server. The computer is the client, whether it runs
 Open **Astris → Settings → Input → Player 1**. Choose **DSU Controller** as the input and enter the phone’s IP address and UDP port. Select **slot 0** if asked, then choose the emulated controller type, such as **Pro Controller**. For a second phone, repeat under **Player 2** with its own IP address. See the [macOS guide](docs/macos.md) for pairing over Bluetooth, receiving rumble through OpenJoystickDriver, and using a virtual Xbox controller over Wi-Fi.
 
 ## Interface previews
-
-![Preview of the Play screen with the Standard gamepad profile and local connection details](docs/home-preview.png)
 
 ![Preview of the full-screen Combined racing controls](docs/combined-racing-preview.png)
 
@@ -91,7 +89,7 @@ A fixed stick accepts a touch just outside its ring and responds from its drawn 
 
 ### Layout tools
 
-In **Settings → Layout**, **Snap to grid** aligns centers on a square grid. Set **Spacing** to 8, 12, 16, 24 or 32 dp. A guide and, with touch haptics enabled, a tick indicate each new grid position. Pinch a selected control to resize it directly on the canvas. Use **Mirror** to move the layout to the other hand. Add buttons, sticks or D-pads, and duplicate them for alternate touch positions. Where controls overlap, the last drawn visible control owns a direct touch. The editor can show and select hidden controls. Use **Save** to apply changes to gameplay. Import and export use versioned JSON through Android’s file picker. Imports are limited to 256 KiB and 48 controls. NexusPad creates a new profile ID on import.
+In **Settings → Layout**, **Snap to grid** aligns centers on a square grid. Set **Spacing** to 8, 12, 16, 24 or 32 dp. A guide and, with touch haptics enabled, a tick indicate each new grid position. Pinch a selected control to resize it directly on the canvas. Use **Mirror** to move the layout to the other hand. Add buttons, sticks or D-pads, and duplicate them for alternate touch positions. Where controls overlap, the last drawn visible control owns a direct touch. The editor can show and select hidden controls. Use **Save** to apply changes to gameplay. Import and export use versioned JSON through Android’s file picker. Imports are limited to 256 KiB and 48 controls. Droidoller creates a new profile ID on import.
 
 ### Button gestures
 
@@ -101,13 +99,13 @@ Open the layout editor and choose **Settings → Layout → Button gestures**. W
 
 In **Settings → Feedback → Game rumble**, turn on **Bluetooth rumble** or **DSU rumble**, depending on which connection you selected on Play. Use **Test vibration** to check the phone motor. Touch haptics have their own switch. The Wi-Fi bridge supports the optional DSU motor extension. Direct DSU game rumble from Astris remains unverified. If a DSU client checked motor support before you enabled rumble, reconnect it.
 
-In **Settings → Feedback → Game rumble → Rumble playback**, choose **Peanuts Native · Experimental** to try its Android motor envelope. It applies the slider to the signal before the square-root intensity curve, preserves brief peaks, and uses two-second motor pulses renewed after one second at steady intensity. Over Bluetooth, it combines the energy from both motors and both frequency bands. The DSU extension carries scalar motor levels, so it uses the same envelope on NexusPad’s existing strongest-motor signal. **NexusPad** is the default playback mode and uses the 1.4.2 envelope. Use the same intensity slider setting for both runs to compare the algorithms.
+In **Settings → Feedback → Game rumble → Rumble playback**, choose **Peanuts Native · Experimental** to try its Android motor envelope. It applies the slider to the signal before the square-root intensity curve, preserves brief peaks, and uses two-second motor pulses renewed after one second at steady intensity. Over Bluetooth, it combines the energy from both motors and both frequency bands. The DSU extension carries scalar motor levels, so it uses the same envelope on Droidoller’s existing strongest-motor signal. **Droidoller** is the default playback mode and uses the 1.4.2 envelope. Use the same intensity slider setting for both runs to compare the algorithms.
 
-Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** before and after reproducing a missing effect. Use the corresponding DSU counter for the Wi-Fi bridge. When the count stays flat, no active motor command reached NexusPad during that interval. **Last nonzero level** shows the strongest band in the latest positive input on a 0–255 scale. Both playback modes require the host to send the effect.
+Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** before and after reproducing a missing effect. Use the corresponding DSU counter for the Wi-Fi bridge. When the count stays flat, no active motor command reached Droidoller during that interval. **Last nonzero level** shows the strongest band in the latest positive input on a 0–255 scale. Both playback modes require the host to send the effect.
 
 ### Volume buttons and touch haptics
 
-Use **Settings → Feedback → Volume button mappings** to assign either physical key during gameplay. NexusPad sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
+Use **Settings → Feedback → Volume button mappings** to assign either physical key during gameplay. Droidoller sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
 
 The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Feedback → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
 
@@ -137,7 +135,7 @@ Adjust the tilt axis, angular range, gain, deadzone, smoothing and inversion for
 - **Steering works but throttle is reversed or unused.** Open **Diagnostics** and check Right Y while moving the stick vertically. Check the emulated controller’s analog bindings and the game’s controls. Use the layout editor to adjust the mapped axis or inversion.
 - **The port is already in use.** Stop the other app on the phone or pick a new port in **Settings → Network** and update the emulator.
 
-NexusPad uses standard, unauthenticated, unencrypted UDP. Use a trusted LAN. The listener runs while the app is visible, clears input when focus is lost, and stops when the app goes into the background. It resumes listening when the app returns if the server was previously enabled.
+Droidoller uses standard, unauthenticated, unencrypted UDP. Use a trusted LAN. The listener runs while the app is visible, clears input when focus is lost, and stops when the app goes into the background. It resumes listening when the app returns if the server was previously enabled.
 
 ## Diagnostics
 
@@ -152,7 +150,7 @@ sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK is under `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions validates the wrapper, runs tests and lint, and uploads the debug APK. A version tag such as `v1.4.3` also builds the optimized APK and publishes the signed APK and SHA-256 checksum under GitHub Releases. [Maintainer release instructions](docs/releasing.md)
+The debug APK is under `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions validates the wrapper, runs tests and lint, and uploads the debug APK. A version tag such as `v1.4.4` also builds the optimized APK. With signing configured, the workflow publishes the signed APK and SHA-256 checksum under GitHub Releases. [Maintainer release instructions](docs/releasing.md)
 
 ### DSU diagnostic client
 
@@ -177,4 +175,4 @@ The `app` module hosts Compose screens, the native pointer surface and Android s
 
 Wi-Fi DSU sends buttons, sticks, triggers and native motion to full-input clients. Motion-only clients read the sensor fields. Bluetooth gamepad support depends on the phone and host, and game rumble depends on the host sending a compatible signal. The [verification notes](docs/verification.md) list what has been tested and where device testing is still needed.
 
-See the [third-party license and source notes](docs/references.md). NexusPad is released under the [MIT License](LICENSE).
+See the [third-party license and source notes](docs/references.md). Droidoller is released under the [MIT License](LICENSE).

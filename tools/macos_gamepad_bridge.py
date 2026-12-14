@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Present a NexusPad DSU stream as a macOS GameController through OpenJoystickDriver."""
+"""Present a Droidoller DSU stream as a macOS GameController through OpenJoystickDriver."""
 
 import argparse
 import asyncio
@@ -29,7 +29,7 @@ VIBRATION_LIMIT = 5.0
 PROFILE = "game-controller-compatible"
 BROKER_HOME = Path.home() / "Applications"
 BROKER_APP = BROKER_HOME / "OpenJoystickDriver.app"
-CLI_PATH = Path.home() / "Library/Application Support/NexusPad/ojd"
+CLI_PATH = Path.home() / "Library/Application Support/Droidoller/ojd"
 ARCHIVE_URL = ("https://github.com/aiwentongxue/GamepadBridge/releases/download/"
                "v1.1.1/GamepadBridge-1.1.1.dmg")
 ARCHIVE_HASH = "c90680ea0fdd218a7f5a3ac3aec53ad77876101131340501f4c62180f9dd3753"
@@ -112,7 +112,7 @@ class Phone:
                     self.rumble_available = self.want_rumble and body[11] >= 2
                     if self.want_rumble and self.rumble_notice != self.rumble_available:
                         message = ("Phone accepts game rumble." if self.rumble_available else
-                                   "For game rumble, enable DSU rumble in NexusPad Settings → Feedback.")
+                                   "For game rumble, enable DSU rumble in Droidoller Settings → Feedback.")
                         print(message, flush=True)
                         self.rumble_notice = self.rumble_available
                     continue
@@ -291,7 +291,7 @@ def install_broker(download_path):
         raise RuntimeError("Broker installation runs on macOS.")
     BROKER_HOME.mkdir(exist_ok=True)
     if not BROKER_APP.exists():
-        with tempfile.TemporaryDirectory(prefix=".nexuspad-broker-", dir=BROKER_HOME) as temp:
+        with tempfile.TemporaryDirectory(prefix=".droidoller-broker-", dir=BROKER_HOME) as temp:
             temp = Path(temp)
             outer = download_path
             if outer is None:
@@ -328,7 +328,7 @@ def install_broker(download_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", help="NexusPad Wi-Fi DSU IPv4 address or hostname")
+    parser.add_argument("--host", help="Droidoller Wi-Fi DSU IPv4 address or hostname")
     parser.add_argument("--port", type=int, default=26760)
     parser.add_argument("--no-rumble", action="store_true")
     parser.add_argument("--ojd-cli", type=Path, help="Path to a working OpenJoystickDriver ojd CLI")

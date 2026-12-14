@@ -1,0 +1,512 @@
+package dev.droidoller
+
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration as AndroidConfiguration
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.KeyEvent
+import android.view.Surface
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import dev.droidoller.core.Configuration
+import dev.droidoller.core.DsuServer
+import dev.droidoller.core.GameRumble
+import dev.droidoller.core.HapticStyle
+import dev.droidoller.core.Identity
+import dev.droidoller.core.InputState
+import dev.droidoller.core.MacroScheduler
+import dev.droidoller.core.MotionMode
+import dev.droidoller.core.PointerRouter
+import dev.droidoller.core.Profile
+import dev.droidoller.core.ServerState
+import dev.droidoller.core.Settings
+import dev.droidoller.core.Transport
+import dev.droidoller.core.VolumeButtons
+
+enum class Screen { HOME, PROFILES, SETTINGS, DIAGNOSTICS, GAME, EDITOR }
+
+class MainActivity : ComponentActivity() {
+    lateinit var storage: Storage
+        private set
+    lateinit var input: InputState
+        private set
+    lateinit var pointers: PointerRouter
+        private set
+    lateinit var motion: MotionSensors
+        private set
+    lateinit var server: DsuServer
+        private set
+
+    var profiles by mutableStateOf<List<Profile>>(emptyList())
+        private set
+    var settings by mutableStateOf(Settings())
+        private set
+    var selected by mutableStateOf("")
+        private set
+    var screen by mutableStateOf(Screen.HOME)
+        private set
+    var editorReturnScreen = Screen.HOME
+        private set
+    var calibrationOpen by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    val profile get() = profiles.firstOrNull { it.id == selected } ?: profiles.first()
+
+    @Volatile var battery = 0
+    private var serverWanted = false
+    private var bluetoothWanted = false
+    private var discoverabilityPrompt = false
+    private lateinit var identity: Identity
+    private var bluetooth: BluetoothPad? = null
+    internal var bluetoothStatus by mutableStateOf(BluetoothStatus())
+        private set
+    internal val bluetoothAvailable get() = Build.VERSION.SDK_INT >= 28 &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+    internal val bluetoothMode get() = settings.transport == Transport.BLUETOOTH
+    internal val bluetoothRumbleCommands get() = if (Build.VERSION.SDK_INT >= 28) bluetooth?.rumbleCommands ?: 0 else 0
+    internal val bluetoothNonzeroRumbleCommands get() = if (Build.VERSION.SDK_INT >= 28)
+        bluetooth?.rumbleInput?.nonzeroReports ?: 0 else 0
+    internal val bluetoothLastRumbleLevel get() = if (Build.VERSION.SDK_INT >= 28)
+        bluetooth?.rumbleInput?.lastNonzeroLevel ?: 0 else 0
+    internal val gameRumbleEnabled get() = if (bluetoothMode) settings.bluetoothRumble else settings.gameRumble
+    private var foreground = false
+    private var resumed = false
+    private var rotation = Surface.ROTATION_0
+    private val gameRumble = GameRumble()
+    private val gameVibrationAttributes by lazy {
+        if (Build.VERSION.SDK_INT >= 33) VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_MEDIA).build()
+        else null
+    }
+    private val phoneVibrator: Vibrator by lazy {
+        if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator
+        else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+    }
+    val canVibrate by lazy { phoneVibrator.hasVibrator() }
+    private val touchHaptics by lazy { TouchHaptics(phoneVibrator) }
+    private val hasVibrationAmplitude by lazy { phoneVibrator.hasAmplitudeControl() }
+    private lateinit var volumeButtons: VolumeButtons
+    private val lanPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && !bluetoothMode) {
+            serverWanted = true
+            if (foreground) server.start(settings.port, settings.rate)
+        } else if (!granted) message = "Allow Nearby devices access in Android settings so Droidoller can receive local DSU packets."
+    }
+    private val bluetoothPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (bluetoothMode && canUseBluetooth()) startBluetooth()
+        else if (bluetoothMode) message = "Allow Nearby devices to start Bluetooth gamepad mode."
+    }
+    private val bluetoothDiscoverability = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        discoverabilityPrompt = false
+        if (it.resultCode > 0) message = "Open Bluetooth settings on your Mac and pair with this phone."
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+        )
+        storage = Storage(this)
+        settings = storage.settings()
+        profiles = storage.profiles()
+        selected = storage.selected()
+        val inputHandler = Handler(Looper.getMainLooper())
+        val scheduler = MacroScheduler { delayMillis, action ->
+            val task = Runnable(action)
+            val cancel = { inputHandler.removeCallbacks(task) }
+            inputHandler.postDelayed(task, delayMillis)
+            cancel
+        }
+        input = InputState(profile, scheduler, SystemClock::uptimeMillis) {
+            if (!bluetoothMode) server.requestInputSend()
+            else if (Build.VERSION.SDK_INT >= 28) bluetooth?.flushInput()
+        }
+        pointers = PointerRouter(input, scheduler)
+        motion = MotionSensors(this, input, ::screenRotation, storage)
+        rotation = screenRotation()
+        battery = batteryStatus(this)
+        identity = storage.identity(motion.fullMotion)
+        server = DsuServer(identity, { input.snapshot }, { battery })
+        volumeButtons = VolumeButtons(input)
+        server.rumbleEnabled = settings.gameRumble && canVibrate
+        serverWanted = savedInstanceState?.getBoolean("serverWanted") == true
+        bluetoothWanted = savedInstanceState?.getBoolean("bluetoothWanted") == true
+        setContent { Droidoller(this) }
+        val callback = window.callback
+        window.callback = object : Window.Callback by callback {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                handleMappedVolumeKey(event) || callback.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("serverWanted", serverWanted)
+        outState.putBoolean("bluetoothWanted", bluetoothWanted)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        foreground = true
+        if (bluetoothMode && bluetoothWanted && canUseBluetooth()) startBluetooth()
+        if (!bluetoothMode && serverWanted && canUseLan() && server.stats.state == ServerState.STOPPED) {
+            server.start(settings.port, settings.rate)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        updateBluetoothInput()
+        refreshBluetoothHosts()
+        updateWindow()
+        updateMotion()
+    }
+
+    override fun onPause() {
+        resumed = false
+        clearGameInput()
+        updateBluetoothInput()
+        updateMotion()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        foreground = false
+        server.stop()
+        if (Build.VERSION.SDK_INT >= 28 && !discoverabilityPrompt) bluetooth?.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        server.close()
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.close()
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!::input.isInitialized) return
+        if (!hasFocus) clearGameInput() else updateWindow()
+        updateBluetoothInput()
+        updateMotion()
+    }
+
+    override fun onConfigurationChanged(newConfig: AndroidConfiguration) {
+        super.onConfigurationChanged(newConfig)
+        val currentRotation = screenRotation()
+        if (currentRotation != rotation) {
+            rotation = currentRotation
+            clearGameInput()
+            motion.configure(profile, false)
+            updateMotion()
+        }
+    }
+
+    private fun handleMappedVolumeKey(event: KeyEvent): Boolean {
+        if (screen != Screen.GAME || !resumed || !hasWindowFocus() || !::volumeButtons.isInitialized) return false
+        val key = event.keyCode
+        val button = when (key) {
+            KeyEvent.KEYCODE_VOLUME_UP -> settings.volumeUp
+            KeyEvent.KEYCODE_VOLUME_DOWN -> settings.volumeDown
+            else -> null
+        }
+        if (button == null && !volumeButtons.owns(key)) return false
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (button != null && event.repeatCount == 0 && !event.isCanceled) {
+                volumeButtons.down(key, button)
+            }
+            KeyEvent.ACTION_UP -> volumeButtons.up(key, event.isCanceled)
+            else -> return false
+        }
+        return true
+    }
+
+    fun show(target: Screen) {
+        if (target == screen) return
+        if (target == Screen.EDITOR) editorReturnScreen = screen
+        clearGameInput()
+        calibrationOpen = false
+        screen = target
+        updateBluetoothInput()
+        updateWindow()
+        updateMotion()
+    }
+
+    fun play() {
+        if (bluetoothMode) {
+            if (bluetoothStatus.state != BluetoothState.CONNECTED) {
+                message = "Connect a Bluetooth host before playing."
+                return
+            }
+        } else if (server.stats.state in listOf(ServerState.STOPPED, ServerState.ERROR)) startServer()
+        show(Screen.GAME)
+    }
+
+    fun startServer() {
+        if (bluetoothMode) return
+        message = null
+        if (!canUseLan()) {
+            lanPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            return
+        }
+        serverWanted = true
+        if (foreground) server.start(settings.port, settings.rate)
+    }
+
+    fun stopServer() {
+        serverWanted = false
+        clearGameInput()
+        server.stop()
+    }
+
+    internal fun startBluetooth() {
+        if (!bluetoothMode || !bluetoothAvailable || Build.VERSION.SDK_INT < 28) return
+        if (!canUseBluetooth()) {
+            bluetoothPermissions.launch(arrayOf(
+                Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE,
+            ))
+            return
+        }
+        bluetoothWanted = true
+        if (!foreground) return
+        if (bluetooth == null) {
+            bluetooth = BluetoothPad(this, identity.mac, { input.snapshot }, { battery }, { next ->
+                val lostHost = bluetoothStatus.state == BluetoothState.CONNECTED && next.state != BluetoothState.CONNECTED
+                bluetoothStatus = next
+                if (lostHost && bluetoothMode) clearGameInput()
+            })
+        }
+        bluetooth?.rumblePlayback = settings.rumblePlayback
+        bluetooth?.start()
+        bluetooth?.refreshHosts()
+        updateBluetoothInput()
+    }
+
+    internal fun stopBluetooth() {
+        bluetoothWanted = false
+        clearGameInput()
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop()
+    }
+
+    internal fun makeBluetoothDiscoverable() {
+        if (bluetoothStatus.state != BluetoothState.READY || !canUseBluetooth()) return
+        discoverabilityPrompt = true
+        val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+            .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
+        try {
+            bluetoothDiscoverability.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            discoverabilityPrompt = false
+            message = "Open Android Bluetooth settings to pair this phone."
+        } catch (_: SecurityException) {
+            discoverabilityPrompt = false
+            message = "Allow Nearby devices to make this phone discoverable."
+        }
+    }
+
+    internal fun connectBluetooth(host: BluetoothHost) {
+        if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.connect(host.address)
+    }
+
+    internal fun refreshBluetoothHosts() {
+        if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.refreshHosts()
+    }
+
+    fun applySettings(next: Settings) {
+        val previous = settings
+        if (previous.transport != next.transport) {
+            stopServer()
+            stopBluetooth()
+        }
+        settings = next
+        server.rumbleEnabled = next.gameRumble && canVibrate
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.rumblePlayback = next.rumblePlayback
+        if (!gameRumbleEnabled || previous.rumblePlayback != next.rumblePlayback) stopGameRumble()
+        storage.save(next)
+        updateWindow()
+        if (previous.transport != next.transport) updateMotion()
+        if (!bluetoothMode && serverWanted && foreground && canUseLan() &&
+            (previous.port != next.port || previous.rate != next.rate)) server.start(next.port, next.rate)
+    }
+
+    fun choose(id: String) {
+        if (profiles.none { it.id == id }) return
+        selected = id
+        saveProfiles()
+    }
+
+    fun updateProfile(value: Profile) {
+        profiles = profiles.map { if (it.id == value.id) value else it }
+        saveProfiles()
+    }
+
+    fun addProfile(value: Profile) {
+        if (profiles.size >= Configuration.MAX_PROFILES) {
+            message = "The profile limit is ${Configuration.MAX_PROFILES}."
+            return
+        }
+        profiles = profiles + value
+        selected = value.id
+        saveProfiles()
+    }
+
+    fun removeProfile(id: String) {
+        if (profiles.size <= 1) return
+        profiles = profiles.filterNot { it.id == id }
+        if (selected == id) selected = profiles.first().id
+        storage.calibrate(id, null)
+        saveProfiles()
+    }
+
+    fun restorePresets() {
+        val missing = dev.droidoller.core.Presets.profiles.filter { preset -> profiles.none { it.id == preset.id } }
+        profiles = (profiles + missing).take(Configuration.MAX_PROFILES)
+        saveProfiles()
+    }
+
+    private fun saveProfiles() {
+        clearGameInput()
+        input.setProfile(profile)
+        storage.saveProfiles(profiles, selected)
+        updateMotion()
+    }
+
+    fun calibrating(open: Boolean) {
+        calibrationOpen = open
+        updateMotion()
+    }
+
+    fun calibrate() {
+        message = if (motion.calibrate()) "Tilt neutral saved." else "Hold the screen at a more upright angle, then calibrate again."
+    }
+
+    fun copy(text: String) {
+        getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Droidoller address", text))
+        if (Build.VERSION.SDK_INT < 33) message = "Copied $text"
+    }
+
+    fun consumeMessage() { message = null }
+    fun inform(value: String) { message = value }
+
+    fun haptic(style: HapticStyle) {
+        if (style != HapticStyle.OFF && settings.haptics && !gameRumble.vibrating && canVibrate) {
+            touchHaptics.play(style, settings.hapticStrength)
+        }
+    }
+
+    fun updateGameRumble() {
+        if (!gameRumbleEnabled || !canVibrate || !isGameInputActive()) {
+            stopGameRumble()
+            return
+        }
+        val level: Int
+        val peak: Int
+        if (bluetoothMode) {
+            if (Build.VERSION.SDK_INT < 28) return
+            level = bluetooth?.rumbleLevel ?: 0
+            peak = bluetooth?.rumbleInput?.takePeak() ?: 0
+        } else {
+            level = server.rumbleLevel
+            peak = server.takeRumblePeak()
+        }
+        val playback = settings.rumblePlayback
+        val next = gameRumble.update(SystemClock.uptimeMillis(), level, peak, settings.rumbleStrength,
+            hasVibrationAmplitude, playback) ?: return
+        if (next == 0) phoneVibrator.cancel() else vibrateGame(playback.pulseMillis, next)
+    }
+
+    fun testGameRumble() {
+        if (canVibrate) vibrateGame(180, (settings.rumbleStrength * 255).toInt().coerceIn(1, 255))
+    }
+
+    private fun vibrateGame(duration: Long, level: Int) {
+        val amplitude = if (hasVibrationAmplitude) level else VibrationEffect.DEFAULT_AMPLITUDE
+        val effect = VibrationEffect.createOneShot(duration, amplitude)
+        if (Build.VERSION.SDK_INT >= 33) phoneVibrator.vibrate(effect, checkNotNull(gameVibrationAttributes))
+        else phoneVibrator.vibrate(effect)
+    }
+
+    private fun stopGameRumble() {
+        server.takeRumblePeak()
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.rumbleInput?.takePeak()
+        if (gameRumble.clear()) phoneVibrator.cancel()
+    }
+
+    private fun clearGameInput() {
+        stopGameRumble()
+        input.frame {
+            volumeButtons.clear()
+            pointers.cancel()
+        }
+        if (bluetoothMode && Build.VERSION.SDK_INT >= 28) bluetooth?.flushInput()
+    }
+
+    private fun isGameInputActive() = resumed && screen == Screen.GAME && hasWindowFocus()
+
+    private fun updateBluetoothInput() {
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.setPlaying(bluetoothMode && isGameInputActive())
+    }
+
+    private fun updateMotion() {
+        val current = profile
+        val motionProfile = if (bluetoothMode && current.motion.mode.native && screen != Screen.DIAGNOSTICS) {
+            val mode = if (current.motion.mode.tilt) MotionMode.TILT else MotionMode.DISABLED
+            current.copy(motion = current.motion.copy(mode = mode))
+        } else current
+        motion.configure(motionProfile, resumed && hasWindowFocus() &&
+            (screen == Screen.GAME || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
+    }
+
+    private fun updateWindow() {
+        val gaming = screen == Screen.GAME
+        val immersive = gaming || screen == Screen.EDITOR
+        val insets = WindowCompat.getInsetsController(window, window.decorView)
+        insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (immersive) insets.hide(WindowInsetsCompat.Type.systemBars())
+        else insets.show(WindowInsetsCompat.Type.systemBars())
+        if (gaming) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val brightness = settings.brightness
+        window.attributes = window.attributes.apply { screenBrightness = if (gaming && brightness > 0f) brightness else -1f }
+    }
+
+    private fun canUseLan(): Boolean = Build.VERSION.SDK_INT < 37 ||
+        checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+    private fun canUseBluetooth(): Boolean = Build.VERSION.SDK_INT < 31 ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
+        checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("DEPRECATION")
+    private fun screenRotation(): Int = if (Build.VERSION.SDK_INT >= 30) display?.rotation ?: Surface.ROTATION_0
+        else windowManager.defaultDisplay.rotation
+
+}

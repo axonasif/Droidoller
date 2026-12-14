@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "NexusPad"
+rootProject.name = "Droidoller"
 include(":app", ":core")

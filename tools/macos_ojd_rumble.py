@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a scoped OpenJoystickDriver 0.8.0 Bluetooth rumble mod for NexusPad."""
+"""Create a scoped OpenJoystickDriver 0.8.0 Bluetooth rumble mod for Droidoller."""
 
 import argparse
 from collections import defaultdict
@@ -11,10 +11,10 @@ import sys
 
 
 API = "openjoystickdriver/v1alpha6"
-MOD_NAME = "nexuspad-bluetooth-rumble"
+MOD_NAME = "droidoller-bluetooth-rumble"
 REPORT_LENGTH = 49
 NEUTRAL_MOTORS = bytes.fromhex("00 01 40 40 00 01 40 40")
-# NexusPad's gamepad report IDs and vendor output reports, including both 48-byte commands.
+# Droidoller's gamepad report IDs and vendor output reports, including both 48-byte commands.
 DESCRIPTOR_START = bytes.fromhex("05 01 09 05 a1 01 85 3f")
 DESCRIPTOR_END = bytes.fromhex("85 01 09 03 95 30 91 02 85 10 09 04 95 30 91 02 c0")
 
@@ -50,7 +50,7 @@ def output_mode(product, index):
     # The rumble template includes the report ID followed by a sequence byte and two motor bands.
     neutral = (b"\x10\x00" + NEUTRAL_MOTORS).ljust(REPORT_LENGTH, b"\x00")
     return {
-        "id": f"nexuspad-bluetooth-{index}",
+        "id": f"droidoller-bluetooth-{index}",
         "match": {"link": "BluetoothClassic", "product": product},
         "protocol": {"family": "HIDDescriptor"},
         "session": {
@@ -85,7 +85,7 @@ def package(phones, output):
         }
     manifest = {
         "apiVersion": API, "kind": "ModPackage", "name": MOD_NAME, "version": "1.0.0",
-        "author": "NexusPad", "requires": {"minimum": "0.8.0"},
+        "author": "Droidoller", "requires": {"minimum": "0.8.0"},
         "controllers": sorted(records),
     }
     if output.exists():
@@ -118,7 +118,7 @@ def main():
                 parser.error("automatic device detection requires macOS")
             phones = find_phones()
             if not phones:
-                raise RuntimeError("No connected NexusPad Bluetooth descriptor found. Reconnect the phone or pass its exact --product and --vid-pid.")
+                raise RuntimeError("No connected Droidoller Bluetooth descriptor found. Reconnect the phone or pass its exact --product and --vid-pid.")
         output = args.output.expanduser().resolve()
         package(phones, output)
         for vendor, model, phone in phones:
@@ -131,9 +131,9 @@ def main():
                                    f'ojd mod install "{output}".')
             for action in ("validate", "install"):
                 subprocess.run([cli, "mod", action, str(output)], check=True, timeout=30)
-            print("Restart OpenJoystickDriver, then reconnect NexusPad in Bluetooth mode.")
+            print("Restart OpenJoystickDriver, then reconnect Droidoller in Bluetooth mode.")
     except (OSError, RuntimeError, plistlib.InvalidFileException, subprocess.SubprocessError) as error:
-        print(f"NexusPad rumble mod: {error}", file=sys.stderr)
+        print(f"Droidoller rumble mod: {error}", file=sys.stderr)
         return 1
     return 0
 
