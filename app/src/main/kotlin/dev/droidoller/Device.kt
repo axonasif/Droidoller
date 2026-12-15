@@ -29,9 +29,20 @@ import kotlin.math.hypot
 class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("droidoller", Context.MODE_PRIVATE)
 
-    fun profiles(): List<Profile> = prefs.getString("profiles", null)?.let {
-        runCatching { Configuration.loadProfiles(it) }.getOrNull()
-    } ?: Presets.profiles
+    fun profiles(): List<Profile> {
+        val saved = prefs.getString("profiles", null)?.let {
+            runCatching { Configuration.loadProfiles(it) }.getOrNull()
+        } ?: Presets.profiles
+        val settingsJson = prefs.getString("settings", "{}") ?: "{}"
+        val legacy = Configuration.legacyVolumeKeys(settingsJson)
+        if (legacy.isEmpty()) return saved
+        val migrated = saved.map { Configuration.migrateVolumeKeys(it, legacy) }
+        prefs.edit {
+            putString("profiles", Configuration.saveProfiles(migrated))
+            putString("settings", Configuration.encodeSettings(Configuration.decodeSettings(settingsJson)))
+        }
+        return migrated
+    }
 
     fun selected(): String = prefs.getString("selected", "standard") ?: "standard"
     fun settings(): Settings = Configuration.decodeSettings(prefs.getString("settings", "{}") ?: "{}")

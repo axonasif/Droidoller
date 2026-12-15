@@ -1,22 +1,53 @@
 package dev.droidoller.core
 
-/** Reports physical key ownership. The shared logical output handles tap timing. */
-class VolumeButtons(private val input: InputState) {
-    private data class Source(val key: Int)
-    private val pressed = mutableSetOf<Int>()
+/** Activates the active profile's assigned buttons as independent physical input sources. */
+class VolumeButtons(private val input: InputState, scheduler: MacroScheduler) {
+    private data class Source(val key: VolumeKey, val controlId: String)
+    private data class Press(val control: Control, val source: Source)
+    private val pressed = mutableMapOf<VolumeKey, List<Press>>()
+    private val macros = ButtonMacros(input, scheduler)
 
-    fun owns(key: Int) = key in pressed
+    fun owns(key: VolumeKey) = key in pressed
+    fun isMapped(key: VolumeKey) = input.profile.controls.any { key in it.volumeKeys }
 
-    fun down(key: Int, button: Button) {
-        if (pressed.add(key)) input.button(Source(key), button)
+    fun down(key: VolumeKey) {
+        if (owns(key)) return
+        val bindings = input.profile.controls.filter { key in it.volumeKeys }
+            .map { Press(it, Source(key, it.id)) }
+        if (bindings.isEmpty()) return
+        pressed[key] = bindings
+        input.frame {
+            // One key press toggles each logical latch at most once, even with duplicate assignments.
+            val toggled = mutableSetOf<Button>()
+            for ((control, source) in bindings) {
+                if (control.tapToHold && toggled.add(control.button)) input.toggleLatch(control.button, source)
+            }
+            for ((control, source) in bindings) {
+                val macro = control.macro
+                if (macro != null) macros.start(control, macro, source)
+                else if (!control.tapToHold) {
+                    input.momentaryButton(source, control.button, 255, entering = control.button !in toggled)
+                }
+            }
+        }
     }
 
-    fun up(key: Int, cancelled: Boolean = false) {
-        if (pressed.remove(key)) input.releaseButton(Source(key), cancelled)
+    fun up(key: VolumeKey, cancelled: Boolean = false) {
+        val bindings = pressed.remove(key) ?: return
+        input.frame {
+            for ((control, source) in bindings) {
+                when {
+                    control.macro != null -> if (cancelled) macros.cancel(source) else macros.up(source)
+                    control.tapToHold -> if (cancelled) input.releaseLatch(control.button, source, cancelled = true) else Unit
+                    else -> input.releaseButton(source, cancelled)
+                }
+            }
+        }
     }
 
     fun clear() = input.frame {
-        for (key in pressed) input.releaseButton(Source(key), cancelled = true)
-        pressed.clear()
+        for (key in pressed.keys.toList()) up(key, cancelled = true)
+        macros.cancelAll()
+        input.clearLatches { it is Source }
     }
 }

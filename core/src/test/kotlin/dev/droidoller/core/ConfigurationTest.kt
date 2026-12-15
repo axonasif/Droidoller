@@ -161,11 +161,37 @@ class ConfigurationTest {
     }
 
     @Test fun settingsRoundTripAndRecoverIndividualInvalidValues() {
-        val settings = Settings(23567, 250, false, .88f, false, .75f, Button.ZL, Button.ZR)
+        val settings = Settings(23567, 250, false, .88f, false, .75f)
         assertEquals(settings, Configuration.decodeSettings(Configuration.encodeSettings(settings)))
         assertEquals(Settings(), Configuration.decodeSettings("broken"))
         val salvaged = Configuration.decodeSettings("""{"port":-1,"rate":60,"brightness":8,"volumeUp":"bad","animations":false}""")
         assertEquals(Settings(rate = 60, animations = false), salvaged)
+    }
+
+    @Test fun legacyVolumeKeysBecomeProfileBindingsAndTravelWithExports() {
+        val legacy = Configuration.legacyVolumeKeys("""{"volumeUp":"L","volumeDown":"L"}""")
+        val gamepad = Configuration.migrateVolumeKeys(Presets.baseline("standard"), legacy)
+        val l = gamepad.controls.single { it.button == Button.L }
+        assertEquals(setOf(VolumeKey.UP, VolumeKey.DOWN), l.volumeKeys)
+        assertEquals(l, Configuration.import(Configuration.export(gamepad)).controls.single { it.id == l.id })
+
+        val racing = Configuration.migrateVolumeKeys(Presets.baseline("racing"), legacy)
+        val hardwareOnly = racing.controls.single { it.button == Button.L }
+        assertTrue(hardwareOnly.hidden)
+        assertEquals(legacy.keys, hardwareOnly.volumeKeys)
+        assertEquals(racing, Configuration.migrateVolumeKeys(racing, legacy))
+        assertFalse(Configuration.encodeSettings(Settings()).contains("volumeUp"))
+    }
+
+    @Test fun recentProfilesKeepExplicitVolumeAssignmentsAndOlderProfilesDefaultToNone() {
+        val preset = Presets.baseline("standard")
+        val first = preset.controls.first().copy(volumeKeys = setOf(VolumeKey.UP))
+        val profile = preset.copy(controls = listOf(first) + preset.controls.drop(1))
+        val migrated = Configuration.migrateVolumeKeys(profile, mapOf(VolumeKey.UP to Button.L))
+        assertEquals(profile, migrated)
+        assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
+        assertTrue(Configuration.import(JSONObject(Configuration.export(preset)).put("schema", 4).toString())
+            .controls.all { it.volumeKeys.isEmpty() })
     }
 
     @Test fun retainsRolledButtonsAndGridAndRumblePreferences() {

@@ -4,7 +4,7 @@
 
 ## Features
 
-- **A full multitouch gamepad.** Combine both sticks, a diagonal-capable D-pad, face buttons, shoulders, triggers, stick clicks and menu buttons. Map either volume key to a controller button and use it alongside touch input. Brief taps stay visible to the host, and DSU buttons can use touch pressure where supported. [Button mappings](docs/controller.md#button-mappings) · [Volume keys](docs/controller.md#volume-buttons-and-touch-haptics)
+- **A full multitouch gamepad.** Combine both sticks, a diagonal-capable D-pad, face buttons, shoulders, triggers, stick clicks and menu buttons. Assign volume keys to buttons separately in each profile and use them alongside touch input. Brief taps stay visible to the host, and DSU buttons can use touch pressure where supported. [Button mappings](docs/controller.md#button-mappings) · [Volume keys](docs/controller.md#volume-buttons-and-touch-haptics)
 - **Hold, swipe, or roll across buttons.** Hold the first button as you slide onto a second, roll between face buttons with one thumb, or use direct press. Other fingers keep their inputs as you move. [Button gestures](docs/controller.md#button-gestures)
 - **Tap to hold.** Latch a button such as **L** to trail an item while you steer. Tap it again or press a regular button mapped to the same input to release it. [Tap to hold](docs/controller.md#tap-to-hold)
 - **Button macros that can hold their final input.** Put up to eight outputs on a touchscreen button, with adjustable tap length. Tap to play the sequence once, or hold to keep the final output down. For example, tap **R** then hold **A** with one touch. [Button macros](docs/controller.md#button-macros)
@@ -61,7 +61,7 @@ Use this when your emulator accepts full DSU controller input, as in Cemu, Dolph
 
 ![Droidoller’s Play screen with connection controls and an interactive profile preview](docs/screenshots/play.png)
 
-Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it, and use **Settings → Controller** to adjust game rumble, touch haptics or volume button mappings.
+Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it and assign volume keys. Use **Settings → Controller** to adjust game rumble and touch haptics.
 
 - [Profiles, button gestures, macros, combined racing sticks and tilt calibration](docs/controller.md)
 - [Other connection methods, including the Wi-Fi virtual gamepad bridge and SDL mapping](docs/macos.md#other-macos-methods)

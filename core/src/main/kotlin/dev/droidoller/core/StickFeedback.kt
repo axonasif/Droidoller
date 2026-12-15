@@ -9,11 +9,11 @@ enum class StickCue(val label: String) {
 }
 
 data class StickFeedbackSettings(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val strength: Float = .65f,
     val feel: StickFeel = StickFeel.MECHANICAL,
-    val pickup: Boolean = true,
-    val center: Boolean = true,
+    val pickup: Boolean = false,
+    val center: Boolean = false,
     val edge: Boolean = false,
     val straight: Boolean = false,
     val visualCenter: Boolean = true,

@@ -69,7 +69,7 @@ Open the layout editor and choose **Settings → Layout → Button gestures**. W
 
 Select a touchscreen button in **Edit layout**, then open **Settings → Selected control → Button actions** and turn on **Tap to hold**. For example, map it to **L** to trail an item in Mario Kart while both thumbs handle other controls. Tap it again to release. Its pressed highlight stays lit while the output is held.
 
-You can add a regular **L** elsewhere on the layout. Pressing that duplicate releases the held **L** immediately during play. That touch is used for the release, and the next press works normally. Tap-to-hold buttons only activate on direct touch, and held outputs clear when the app loses focus or gameplay ends.
+You can add a regular **L** elsewhere on the layout. Pressing that duplicate ends the hold and sends a fresh **L** press after a brief release, so the game can detect both events. Use a direct touch or an assigned volume key to activate a tap-to-hold button. Held outputs clear when the app loses focus or gameplay ends.
 
 ### Game rumble
 
@@ -81,13 +81,15 @@ Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** befor
 
 ### Volume buttons and touch haptics
 
-Use **Settings → Controller → Volume button mappings** to assign either physical key during gameplay. Droidoller sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
+In **Edit layout**, select a button and open **Settings → Selected control → Button actions → Volume key**. Assign Volume up, Volume down, or both in that profile. The button shows the assignment under its label. If a key is shared, its button settings show how many other controls it activates. An unassigned key adjusts system volume. Existing app-wide mappings are moved to matching regular buttons in saved profiles or to hidden key-only buttons when there is room.
+
+Droidoller keeps brief taps visible for 35 ms and separates rapid presses of the same logical button with a 17 ms release. Independent sources that hold a button keep it active until they release it. For touch feedback, higher **Haptic intensity** increases pulse duration and, on supported phones, amplitude.
 
 The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Controller → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
 
 ### Stick feedback
 
-Open **Settings → Controller → Haptics and appearance → Stick feedback** to choose a soft click, mechanical click or firm bump and tune its intensity separately from button haptics. Try the test buttons there, then use the sticks in the editor’s **Test** mode or in gameplay.
+The center flash is on by default. Open **Settings → Controller → Haptics and appearance → Stick feedback** to enable stick haptics and choose individual cues. You can choose a soft click, mechanical click or firm bump and tune its intensity separately from button haptics.
 
 - **Floating pickup** taps when a floating stick captures your thumb.
 - **Return to center** clicks once after moving clearly away and coming back into the deadzone.

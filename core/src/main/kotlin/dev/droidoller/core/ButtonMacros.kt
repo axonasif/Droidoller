@@ -5,25 +5,25 @@ fun interface MacroScheduler {
     fun post(delayMillis: Long, action: () -> Unit): () -> Unit
 }
 
-/** A touch triggers one sequence. A held touch extends its final step. */
+/** One activation triggers a sequence. Holding the input extends its final step. */
 internal class ButtonMacros(private val input: InputState, private val scheduler: MacroScheduler) {
-    private val active = mutableMapOf<String, Run>()
+    private val active = mutableMapOf<Any, Run>()
 
-    fun start(control: Control, macro: ButtonMacro) {
-        val previous = active.remove(control.id)
+    fun start(control: Control, macro: ButtonMacro, source: Any = control.id) {
+        val previous = active.remove(source)
         previous?.cancelTimer()
-        if (previous != null) input.release(control.id)
+        if (previous != null) input.releaseButton(source)
 
-        val run = Run(control.id, listOf(control.button) + macro.followUps, macro.tapMillis.toLong())
-        active[control.id] = run
+        val run = Run(source, listOf(control.button) + macro.followUps, macro.tapMillis.toLong())
+        active[source] = run
         if (previous == null) run.pressStep() else run.post(STEP_GAP_MILLIS, run::pressStep)
     }
 
-    fun up(id: String) {
+    fun up(id: Any) {
         active[id]?.releaseTouch()
     }
 
-    fun cancel(id: String) {
+    fun cancel(id: Any) {
         active.remove(id)?.cancelTimer()
         input.releaseButton(id, cancelled = true)
     }
@@ -37,7 +37,7 @@ internal class ButtonMacros(private val input: InputState, private val scheduler
     }
 
     private inner class Run(
-        private val id: String,
+        private val id: Any,
         private val steps: List<Button>,
         private val tapMillis: Long,
     ) {
@@ -56,7 +56,7 @@ internal class ButtonMacros(private val input: InputState, private val scheduler
                 if (held) waitingForRelease = true else finish()
                 return
             }
-            input.release(id)
+            input.releaseButton(id)
             step++
             post(STEP_GAP_MILLIS, ::pressStep)
         }
@@ -82,7 +82,7 @@ internal class ButtonMacros(private val input: InputState, private val scheduler
 
         private fun finish() {
             active.remove(id)
-            input.release(id)
+            input.releaseButton(id)
         }
     }
 

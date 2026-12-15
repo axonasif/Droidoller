@@ -9,15 +9,23 @@ internal class ButtonTiming(
     private var requested = 0
     private var output = 0
     private var pending = 0
+    private var timedDirections = 0
+    private var lastVisible = 0
     private val transitions = IntArray(32)
     private val nextEdge = LongArray(32) { Long.MIN_VALUE }
     private val lastPressure = IntArray(Pressures.buttons.size)
     private var scheduledAt = Long.MAX_VALUE
     private var cancelTimer: (() -> Unit)? = null
 
-    fun update(mask: Int, pressures: IntArray, cancelled: Int): Int {
-        val timedMask = mask and IMMEDIATE.inv()
-        val forceRelease = cancelled and timedMask.inv() and IMMEDIATE.inv()
+    fun update(mask: Int, pressures: IntArray, cancelled: Int, retriggered: Int): Int {
+        // Direction changes stay immediate unless a directional button explicitly replays a latch.
+        val replayedDirections = retriggered and IMMEDIATE and lastVisible
+        timedDirections = timedDirections or replayedDirections
+        requested = requested or replayedDirections
+        output = output or replayedDirections
+        val immediate = IMMEDIATE and timedDirections.inv()
+        val timedMask = mask and immediate.inv()
+        val forceRelease = cancelled and timedMask.inv() and immediate.inv()
         if (forceRelease != 0) {
             output = output and forceRelease.inv()
             pending = pending and forceRelease.inv()
@@ -28,11 +36,10 @@ internal class ButtonTiming(
             }
         }
 
-        forEachBit(timedMask xor requested) { bit, index ->
-            // At capacity, two opposite edges cancel at the end of the queue. The latest state wins.
-            transitions[index] += if (transitions[index] < MAX_QUEUED_EDGES) 1 else -1
-            pending = pending or bit
-        }
+        val replay = retriggered and requested
+        forEachBit(replay, ::queueEdge)
+        requested = requested and replay.inv()
+        forEachBit(timedMask xor requested, ::queueEdge)
         requested = timedMask
 
         var earliest = Long.MAX_VALUE
@@ -51,7 +58,9 @@ internal class ButtonTiming(
             schedule(Long.MAX_VALUE, 0L)
         }
 
-        val visible = output or (mask and IMMEDIATE)
+        val visible = output or (mask and immediate)
+        lastVisible = visible
+        timedDirections = timedDirections and (output or requested or pending)
         for (i in pressures.indices) {
             val bit = Pressures.buttons[i].bit
             if (mask and bit != 0) lastPressure[i] = pressures[i]
@@ -65,9 +74,17 @@ internal class ButtonTiming(
         requested = 0
         output = 0
         pending = 0
+        timedDirections = 0
+        lastVisible = 0
         transitions.fill(0)
         nextEdge.fill(Long.MIN_VALUE)
         lastPressure.fill(0)
+    }
+
+    private fun queueEdge(bit: Int, index: Int) {
+        // At capacity, two opposite edges cancel at the end of the queue. The latest state wins.
+        transitions[index] += if (transitions[index] < MAX_QUEUED_EDGES) 1 else -1
+        pending = pending or bit
     }
 
     private fun schedule(at: Long, now: Long) {

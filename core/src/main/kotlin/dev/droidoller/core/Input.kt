@@ -27,6 +27,7 @@ class InputState(
     private val latchedSources = mutableMapOf<Button, Any>()
     private val buttonTiming = scheduler?.let { ButtonTiming(it, nowMillis, ::publish) }
     private var cancelledButtons = 0
+    private var retriggeredButtons = 0
     private val sticks = linkedMapOf<String, Stick>()
     private val pressureValues = IntArray(12)
     private val axes = FloatArray(4)
@@ -50,6 +51,18 @@ class InputState(
 
     fun button(source: Any, button: Button, pressure: Int = 255) =
         buttons(source, button.bit, pressure)
+
+    internal fun momentaryButton(source: Any, button: Button, pressure: Int, entering: Boolean) {
+        if (entering && button in latchedSources) {
+            frame {
+                releaseLatch(button)
+                if (digital.values.none { it.mask and button.bit != 0 }) {
+                    retriggeredButtons = retriggeredButtons or button.bit
+                }
+                button(source, button, pressure)
+            }
+        } else button(source, button, pressure)
+    }
 
     fun buttons(source: Any, mask: Int, pressure: Int = 255) {
         if (mask == 0) {
@@ -83,9 +96,15 @@ class InputState(
         return true
     }
 
-    internal fun clearLatches() {
-        for (source in latchedSources.values) releaseButton(source, cancelled = true)
-        latchedSources.clear()
+    internal fun clearLatches(owns: (Any) -> Boolean) {
+        val sources = latchedSources.values.iterator()
+        while (sources.hasNext()) {
+            val source = sources.next()
+            if (owns(source)) {
+                sources.remove()
+                releaseButton(source, cancelled = true)
+            }
+        }
     }
 
     fun stick(control: Control, raw: Vec): Vec {
@@ -153,6 +172,7 @@ class InputState(
         latchedSources.clear()
         buttonTiming?.clear()
         cancelledButtons = 0
+        retriggeredButtons = 0
         sticks.clear()
         combinedOwner = null
         combinedOutput = Vec()
@@ -219,8 +239,9 @@ class InputState(
             merge(profile.combinedY, combined.y)
         }
         heldButtons = mask
-        val outgoing = buttonTiming?.update(mask, pressureValues, cancelledButtons) ?: mask
+        val outgoing = buttonTiming?.update(mask, pressureValues, cancelledButtons, retriggeredButtons) ?: mask
         cancelledButtons = 0
+        retriggeredButtons = 0
         val previous = snapshot
         val changedButtons = previous.buttons != outgoing
         val pressures = Pressures.from(pressureValues)
@@ -279,7 +300,6 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         var secondary: Control? = null
         var primary: Control? = null
         val chordSource = if (rolling) Any() else null
-        var suppressedButtons = 0
         var direction = 0
     }
     private data class Target(val control: Control, val bounds: ControlBounds) {
@@ -436,10 +456,10 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         }
         fun enters(button: Button) = button != touch.primary?.button && button != touch.secondary?.button
         if (primary == null) input.releaseButton(touch)
-        else pressButton(touch, touch, primary, pressure, enters(primary.button))
+        else pressButton(touch, primary, pressure, enters(primary.button))
         val chord = checkNotNull(touch.chordSource)
         if (secondary == null) input.releaseButton(chord)
-        else pressButton(touch, chord, secondary, pressure, enters(secondary.button))
+        else pressButton(chord, secondary, pressure, enters(secondary.button))
         touch.primary = primary
         touch.secondary = secondary
         return entered
@@ -450,7 +470,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         val previous = touch.secondary
         val next = target?.takeIf { it.isMomentaryButton() && it.id != touch.control.id }
             ?: previous?.takeIf { target == null && nearButton(it, x, y) }
-        if (next != null) pressButton(touch, touch, next, pressure, next.button != previous?.button)
+        if (next != null) pressButton(touch, next, pressure, next.button != previous?.button)
         else if (previous != null) input.releaseButton(touch)
         touch.secondary = next
         return next?.takeIf { it != previous }
@@ -463,17 +483,9 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         return dx * dx + dy * dy <= b.radius * b.radius * 1.25f
     }
 
-    private fun pressButton(touch: Touch, source: Any, control: Control, pressure: Float, entering: Boolean) {
-        if (entering && input.releaseLatch(control.button)) {
-            // This touch releases the latch. Its pressure updates must not press it again.
-            touch.suppressedButtons = touch.suppressedButtons or control.button.bit
-        }
-        if (touch.suppressedButtons and control.button.bit != 0) {
-            input.releaseButton(source)
-            return
-        }
+    private fun pressButton(source: Any, control: Control, pressure: Float, entering: Boolean) {
         val level = if (control.pressure) (pressure.coerceIn(0f, 1f) * 255).toInt().coerceAtLeast(1) else 255
-        input.button(source, control.button, level)
+        input.momentaryButton(source, control.button, level, entering)
     }
 
     private fun capture(id: Int, control: Control, bounds: ControlBounds, x: Float, y: Float, pressure: Float) {
@@ -510,7 +522,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
                     }
                 }
             }
-            ControlKind.BUTTON -> pressButton(touch, control.id, control, pressure, entering)
+            ControlKind.BUTTON -> pressButton(control.id, control, pressure, entering)
             ControlKind.DPAD -> {
                 val dx = (x - touch.origin.x) / touch.radius
                 val dy = (touch.origin.y - y) / touch.radius
@@ -556,7 +568,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         input.frame {
             while (touches.isNotEmpty()) cancelPointer(touches.keys.first())
             macros.cancelAll()
-            input.clearLatches()
+            input.clearLatches { it is Touch }
         }
     }
 

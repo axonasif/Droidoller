@@ -233,9 +233,11 @@ class ProtocolTest {
     @Test fun volumeAndTouchTapsSendTwoSeparateLPressesAtTheLowestStreamRate() {
         val port = DatagramSocket(0).use { it.localPort }
         val clock = TestInputScheduler()
-        val l = Control("item", ControlKind.BUTTON, .3f, .5f, .10f, "L/Item", Button.L)
+        val l = Control("item", ControlKind.BUTTON, .3f, .5f, .10f, "L/Item", Button.L,
+            volumeKeys = setOf(VolumeKey.UP))
+        val latch = l.copy(id = "hold", x = .72f, tapToHold = true, volumeKeys = emptySet())
         var wake: () -> Unit = {}
-        val input = InputState(Profile("racing", "Racing", listOf(l)), clock, { clock.now }) { wake() }
+        val input = InputState(Profile("racing", "Racing", listOf(l, latch)), clock, { clock.now }) { wake() }
         val router = PointerRouter(input, clock)
         DsuServer(identity, { input.snapshot }).use { server ->
             wake = server::requestInputSend
@@ -245,7 +247,7 @@ class ProtocolTest {
                 client.soTimeout = 500
                 client.send(DatagramPacket(slot, slot.size, InetAddress.getLoopbackAddress(), port))
                 assertEquals(Dsu.PAD_SIZE, receive(client).size)
-                val volume = VolumeButtons(input)
+                val volume = VolumeButtons(input, clock)
                 fun receiveL(pressed: Boolean) {
                     for (attempt in 1..30) {
                         val packet = receive(client)
@@ -254,13 +256,26 @@ class ProtocolTest {
                     }
                     fail("DSU stream did not report L pressed=$pressed")
                 }
-                volume.down(24, Button.L)
-                volume.up(24)
+                volume.down(VolumeKey.UP)
+                volume.up(VolumeKey.UP)
                 clock.advanceBy(8)
                 assertEquals(l, router.down(1, 240f, 250f, 1f, 800f, 500f))
                 router.up(1)
                 receiveL(true)
                 clock.advanceBy(ButtonTiming.PRESS_MILLIS - 8)
+                receiveL(false)
+                clock.advanceBy(ButtonTiming.RELEASE_MILLIS)
+                receiveL(true)
+                clock.advanceBy(ButtonTiming.PRESS_MILLIS)
+                receiveL(false)
+
+                clock.advanceBy(ButtonTiming.RELEASE_MILLIS)
+                assertEquals(latch, router.down(2, 576f, 250f, 1f, 800f, 500f))
+                router.up(2)
+                receiveL(true)
+                clock.advanceBy(100)
+                assertEquals(l, router.down(3, 240f, 250f, 1f, 800f, 500f))
+                router.up(3)
                 receiveL(false)
                 clock.advanceBy(ButtonTiming.RELEASE_MILLIS)
                 receiveL(true)

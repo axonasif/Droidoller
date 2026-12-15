@@ -29,31 +29,36 @@ class ButtonLatchTest {
         assertHeld(0)
     }
 
-    @Test fun ordinaryDuplicateReleasesOnDownAndWorksNormallyOnNextTap() {
+    @Test fun ordinaryDuplicateReleasesAndPressesAgainEvenWhenLiftedDuringTheGap() {
         down(1, latch)
         router.up(1)
         clock.advanceBy(100)
-        down(2, normal)
-        assertHeld(0)
+        input.frame { down(2, normal) }
+        assertEquals(Button.L.bit, input.heldButtons)
+        assertFalse(input.snapshot.pressed(Button.L))
         router.move(2, 701f, 151f, .5f)
+        router.up(2)
+        clock.advanceBy(16)
         assertHeld(0)
-        router.up(2)
-        clock.advanceBy(17)
-        down(2, normal)
-        assertHeld(Button.L.bit)
-        router.up(2)
+        clock.advanceBy(1)
+        assertEquals(0, input.heldButtons)
+        assertTrue(input.snapshot.pressed(Button.L))
         clock.advanceBy(35)
         assertHeld(0)
     }
 
-    @Test fun swipingOntoOrdinaryDuplicateReleasesLatchWithoutPressingItAgain() {
+    @Test fun swipingOntoOrdinaryDuplicateReplaysOnceAndKeepsThePrimaryButtonHeld() {
         down(1, latch)
         router.up(1)
         clock.advanceBy(100)
         down(2, face)
         router.move(2, 700f, 150f, 1f)
-        assertHeld(Button.EAST.bit)
+        assertEquals(Button.EAST.bit, input.snapshot.buttons)
         router.move(2, 710f, 150f, .5f)
+        clock.advanceBy(17)
+        assertHeld(Button.EAST.bit or Button.L.bit)
+        router.move(2, 800f, 450f, 1f)
+        clock.advanceBy(35)
         assertHeld(Button.EAST.bit)
     }
 
@@ -65,6 +70,8 @@ class ButtonLatchTest {
         assertHeld(Button.L.bit)
         clock.advanceBy(100)
         input.release("volume-up")
+        assertHeld(Button.L.bit)
+        router.up(2)
         assertHeld(0)
     }
 
@@ -90,15 +97,42 @@ class ButtonLatchTest {
         clock.advanceBy(100)
         down(2, b)
         router.move(2, 830f, 150f, 1f)
-        assertEquals(0, input.heldButtons)
+        assertEquals(Button.EAST.bit, input.heldButtons)
         clock.advanceBy(35)
-        assertHeld(0)
+        assertHeld(Button.EAST.bit)
         router.move(2, 200f, 150f, 1f)
+        clock.advanceBy(35)
         assertHeld(0)
         router.up(2)
         down(1, toggleA)
         router.up(1)
         router.cancel()
+        assertHeld(0)
+    }
+
+    @Test fun aDirectionalLatchAlsoGetsOneFreshPress() {
+        val held = latch.copy(button = Button.UP)
+        val duplicate = normal.copy(button = Button.UP)
+        input.setProfile(profile.copy(controls = listOf(held, duplicate)))
+        down(1, held)
+        router.up(1)
+        assertHeld(Button.UP.bit)
+        down(2, duplicate)
+        router.up(2)
+        assertHeld(0)
+        clock.advanceBy(17)
+        assertTrue(input.snapshot.pressed(Button.UP))
+        clock.advanceBy(35)
+        assertHeld(0)
+    }
+
+    @Test fun aCancelledDuplicateDoesNotLeaveAPendingReplay() {
+        down(1, latch)
+        router.up(1)
+        clock.advanceBy(100)
+        input.frame { down(2, normal) }
+        router.cancelPointer(2)
+        clock.advanceBy(100)
         assertHeld(0)
     }
 

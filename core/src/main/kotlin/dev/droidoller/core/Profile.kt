@@ -36,6 +36,10 @@ enum class HapticStyle(val label: String) {
     }
 }
 
+enum class VolumeKey(val label: String, val badge: String) {
+    UP("Volume up", "Vol +"), DOWN("Volume down", "Vol -"),
+}
+
 data class Control(
     val id: String,
     val kind: ControlKind,
@@ -53,12 +57,14 @@ data class Control(
     val haptic: HapticStyle = HapticStyle.AUTO,
     val tapToHold: Boolean = false,
     val description: String = "",
+    val volumeKeys: Set<VolumeKey> = emptySet(),
 ) {
     init {
         require(macro == null || kind == ControlKind.BUTTON) { "Only touch buttons can run a macro." }
         require(!tapToHold || (kind == ControlKind.BUTTON && macro == null)) {
             "Tap to hold requires a regular touch button."
         }
+        require(volumeKeys.isEmpty() || kind == ControlKind.BUTTON) { "Only buttons can use volume keys." }
     }
 
     fun hapticStyle(): HapticStyle = when {

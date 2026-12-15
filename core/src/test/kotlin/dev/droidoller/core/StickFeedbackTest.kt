@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StickFeedbackTest {
+    @Test fun onlyTheVisualCenterCueIsEnabledByDefault() {
+        val defaults = StickFeedbackSettings()
+        assertTrue(defaults.visualCenter)
+        assertFalse(defaults.enabled)
+        assertFalse(defaults.pickup)
+        assertFalse(defaults.center)
+        assertFalse(defaults.edge)
+        assertFalse(defaults.straight)
+        assertTrue(StickCue.entries.none(defaults::vibrates))
+    }
+
     @Test fun centerRearmsOnlyAfterLeavingTheDeadzoneAndItsMargin() {
         val config = StickConfig(deadzone = .10f)
         val tracker = StickCueTracker(config, StickFeedbackSettings())
@@ -20,7 +31,7 @@ class StickFeedbackTest {
 
     @Test fun edgeCueRespectsSquareNormalizationAndDoesNotRepeatAtTheRim() {
         val config = StickConfig(shape = Shape.SQUARE)
-        val tracker = StickCueTracker(config, StickFeedbackSettings(edge = true))
+        val tracker = StickCueTracker(config, StickFeedbackSettings(enabled = true, edge = true))
         assertNull(tracker.move(Vec(.8f, .8f), Vec(.8f, .8f), false))
         assertEquals(StickCue.EDGE, tracker.move(Vec(1f, .6f), Vec(1f, .6f), false))
         assertNull(tracker.move(Vec(.98f, .6f), Vec(.98f, .6f), false))
@@ -30,7 +41,7 @@ class StickFeedbackTest {
     }
 
     @Test fun straightSteeringTicksOnlyWithCombinedOwnershipAndThrottle() {
-        val tracker = StickCueTracker(StickConfig(), StickFeedbackSettings(straight = true))
+        val tracker = StickCueTracker(StickConfig(), StickFeedbackSettings(enabled = true, straight = true))
         val diagonal = Vec(.3f, .6f)
         val straight = Vec(.02f, .6f)
         assertNull(tracker.move(diagonal, diagonal, false))
@@ -45,7 +56,9 @@ class StickFeedbackTest {
     @Test fun floatingPickupAndCenterCuesLeaveAnalogInputAndCancellationIntact() {
         val stick = Control("stick", ControlKind.STICK, .5f, .5f, .1f, stick = StickConfig(floating = true))
         val input = InputState(Profile("test", "Test", listOf(stick)))
-        val router = PointerRouter(input, TestInputScheduler()).apply { stickFeedback = StickFeedbackSettings() }
+        val router = PointerRouter(input, TestInputScheduler()).apply {
+            stickFeedback = StickFeedbackSettings(enabled = true, pickup = true)
+        }
         router.down(1, 410f, 200f, 1f, 800f, 400f)
         assertEquals(StickFeedbackEvent(stick.id, StickCue.PICKUP), router.takeStickCue())
         assertEquals(0f, input.snapshot.lx, 0f)

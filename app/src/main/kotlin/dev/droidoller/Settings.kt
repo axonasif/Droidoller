@@ -177,13 +177,6 @@ private fun ControllerSettings(activity: MainActivity, wide: Boolean) {
     fun setMotion(value: MotionConfig) = activity.updateProfile(activity.profile.copy(motion = value))
 
     SettingsColumns(wide, trailingFirstOnCompact = true, leading = {
-        PanelGroup("Volume button mappings") {
-            val options = listOf(null) + Button.entries
-            val label: (Button?) -> String = { it?.let { buttonName(it, activity.profile.labels) } ?: "System volume" }
-            Choice("Volume up", settings.volumeUp, options, label) { activity.applySettings(settings.copy(volumeUp = it)) }
-            Choice("Volume down", settings.volumeDown, options, label) { activity.applySettings(settings.copy(volumeDown = it)) }
-            Hint("Volume mappings apply only while playing.")
-        }
         PanelGroup("Game rumble") {
             if (activity.canVibrate) {
                 val bluetooth = activity.bluetoothMode

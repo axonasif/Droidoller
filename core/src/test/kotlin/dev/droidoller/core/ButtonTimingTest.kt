@@ -5,12 +5,13 @@ import org.junit.Test
 
 class ButtonTimingTest {
     private val clock = TestInputScheduler()
-    private val l = Control("l", ControlKind.BUTTON, .3f, .5f, .10f, "L/Item", Button.L, pressure = true)
+    private val l = Control("l", ControlKind.BUTTON, .3f, .5f, .10f, "L/Item", Button.L, pressure = true,
+        volumeKeys = setOf(VolumeKey.UP))
     private val dpad = Control("dpad", ControlKind.DPAD, .7f, .5f, .10f)
     private val edges = mutableListOf<Int>()
     private val input = InputState(Profile("test", "Test", listOf(l, dpad)), clock, { clock.now }) { edges += it }
     private val router = PointerRouter(input, clock)
-    private val volume = VolumeButtons(input)
+    private val volume = VolumeButtons(input, clock)
 
     private fun touchL(id: Int = 1) = router.down(id, 240f, 250f, .6f, 800f, 500f)
 
@@ -30,8 +31,8 @@ class ButtonTimingTest {
         touchL()
         router.up(1)
         clock.advanceBy(5)
-        volume.down(24, Button.L)
-        volume.up(24)
+        volume.down(VolumeKey.UP)
+        volume.up(VolumeKey.UP)
         clock.advanceBy(29)
         assertEquals(listOf(Button.L.bit), edges)
         clock.advanceBy(1)
@@ -45,12 +46,12 @@ class ButtonTimingTest {
     }
 
     @Test fun overlapFromTwoRealSourcesStaysHeldUntilBothRelease() {
-        volume.down(24, Button.L)
+        volume.down(VolumeKey.UP)
         touchL()
         router.up(1)
         clock.advanceBy(100)
         assertEquals(listOf(Button.L.bit), edges)
-        volume.up(24)
+        volume.up(VolumeKey.UP)
         assertEquals(listOf(Button.L.bit, 0), edges)
     }
 

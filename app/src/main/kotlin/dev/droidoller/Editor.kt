@@ -24,6 +24,7 @@ import dev.droidoller.core.Curve
 import dev.droidoller.core.HapticStyle
 import dev.droidoller.core.Labels
 import dev.droidoller.core.Profile
+import dev.droidoller.core.VolumeKey
 import dev.droidoller.core.Shape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -344,7 +345,7 @@ private fun ControlInspector(
     duplicate: () -> Unit, remove: () -> Unit,
 ) {
     if (c.kind == ControlKind.BUTTON) {
-        ButtonActions(c, profile.labels) { update(it, false) }
+        ButtonActions(c, profile) { update(it, false) }
     }
     PanelGroup(c.label.ifBlank { c.kind.display() }) {
         OutlinedTextField(c.label, { value ->
@@ -403,12 +404,28 @@ private fun ControlInspector(
 }
 
 @Composable
-private fun ButtonActions(control: Control, labels: Labels, update: (Control) -> Unit) {
+private fun ButtonActions(control: Control, profile: Profile, update: (Control) -> Unit) {
     val macro = control.macro
-    val names: (Button) -> String = { buttonName(it, labels) }
+    val names: (Button) -> String = { buttonName(it, profile.labels) }
     PanelGroup("Button actions") {
         Choice(if (macro == null) "Mapped button" else "First output", control.button, Button.entries, names) {
             update(control.copy(button = it))
+        }
+        val keyOptions = listOf(emptySet(), setOf(VolumeKey.UP), setOf(VolumeKey.DOWN), VolumeKey.entries.toSet())
+        Choice("Volume key", control.volumeKeys, keyOptions, { keys ->
+            when (keys.size) {
+                0 -> "None"
+                1 -> keys.first().label
+                else -> "Both volume keys"
+            }
+        }) { update(control.copy(volumeKeys = it)) }
+        for (key in control.volumeKeys) {
+            val others = profile.controls.count { it.id != control.id && key in it.volumeKeys }
+            if (others > 0) {
+                val buttons = if (others == 1) "button" else "buttons"
+                Text("${key.label} also triggers $others other $buttons in this profile.",
+                    color = Notice, style = MaterialTheme.typography.bodySmall)
+            }
         }
         HapticChoice(control, update)
         Toggle("Button macro", macro != null) { enabled ->
@@ -417,7 +434,7 @@ private fun ButtonActions(control: Control, labels: Labels, update: (Control) ->
         if (macro == null) {
             Toggle("Tap to hold", control.tapToHold) { update(control.copy(tapToHold = it)) }
             if (control.tapToHold) {
-                Hint("Tap again or press another button with the same mapping to release.")
+                Hint("Tap again to release. A regular button with the same mapping releases the hold and sends a fresh press.")
             } else {
                 Toggle("Use touch pressure", control.pressure) { update(control.copy(pressure = it)) }
             }

@@ -13,8 +13,6 @@ data class Settings(
     val hapticStrength: Float = .5f,
     val animations: Boolean = true,
     val brightness: Float = 0f,
-    val volumeUp: Button? = null,
-    val volumeDown: Button? = null,
     val snapToGrid: Boolean = true,
     val gridDp: Int = 16,
     val gameRumble: Boolean = true,
@@ -28,7 +26,7 @@ data class Settings(
 )
 
 object Configuration {
-    const val SCHEMA = 4
+    const val SCHEMA = 5
     const val MAX_BYTES = 256 * 1024
     const val MAX_PROFILES = 32
     const val MAX_CONTROLS = 48
@@ -49,11 +47,36 @@ object Configuration {
         return profiles.ifEmpty { Presets.profiles }
     }
 
+    fun legacyVolumeKeys(source: String): Map<VolumeKey, Button> {
+        val settings = runCatching { document(source) }.getOrElse { return emptyMap() }
+        return buildMap {
+            optionalButton(settings.optString("volumeUp"))?.let { put(VolumeKey.UP, it) }
+            optionalButton(settings.optString("volumeDown"))?.let { put(VolumeKey.DOWN, it) }
+        }
+    }
+
+    fun migrateVolumeKeys(profile: Profile, legacy: Map<VolumeKey, Button>): Profile {
+        val controls = profile.controls.toMutableList()
+        for ((key, button) in legacy) {
+            if (controls.any { key in it.volumeKeys }) continue
+            val index = controls.indexOfFirst {
+                it.kind == ControlKind.BUTTON && it.button == button && it.macro == null && !it.tapToHold
+            }
+            if (index >= 0) {
+                val control = controls[index]
+                controls[index] = control.copy(volumeKeys = control.volumeKeys + key)
+            } else if (controls.size < MAX_CONTROLS) {
+                controls.add(Control(newId(), ControlKind.BUTTON, .5f, .5f, .09f,
+                    button = button, hidden = true, volumeKeys = setOf(key)))
+            }
+        }
+        return profile.copy(controls = controls)
+    }
+
     fun encodeSettings(s: Settings) = JSONObject()
         .put("schema", 1).put("port", s.port).put("rate", s.rate)
         .put("haptics", s.haptics).put("hapticStrength", s.hapticStrength.toDouble())
         .put("animations", s.animations).put("brightness", s.brightness.toDouble())
-        .put("volumeUp", s.volumeUp?.name ?: "").put("volumeDown", s.volumeDown?.name ?: "")
         .put("snapToGrid", s.snapToGrid).put("gridDp", s.gridDp)
         .put("gameRumble", s.gameRumble).put("rumbleStrength", s.rumbleStrength.toDouble())
         .put("transport", s.transport.name).put("bluetoothRumble", s.bluetoothRumble)
@@ -78,8 +101,6 @@ object Configuration {
             hapticStrength = o.optDouble("hapticStrength").valid(.05f, 1f, defaults.hapticStrength),
             animations = o.optBoolean("animations", true),
             brightness = o.optDouble("brightness", 0.0).valid(0f, 1f, 0f),
-            volumeUp = optionalButton(o.optString("volumeUp")),
-            volumeDown = optionalButton(o.optString("volumeDown")),
             snapToGrid = o.optBoolean("snapToGrid", true),
             gridDp = o.optInt("gridDp").takeIf { it in GRID_SPACING } ?: 16,
             gameRumble = o.optBoolean("gameRumble", defaults.gameRumble),
@@ -158,6 +179,7 @@ object Configuration {
                     if (c.haptic != HapticStyle.AUTO) encoded.put("haptic", c.haptic.name)
                     if (c.tapToHold) encoded.put("tapToHold", true)
                     if (c.description.isNotBlank()) encoded.put("description", c.description)
+                    if (c.volumeKeys.isNotEmpty()) encoded.put("volumeKeys", JSONArray(c.volumeKeys.map { it.name }))
                     c.macro?.let { macro ->
                         encoded.put("macro", JSONObject().put("tapMillis", macro.tapMillis)
                             .put("followUps", JSONArray(macro.followUps.map { it.name })))
@@ -190,6 +212,7 @@ object Configuration {
                 macro = readMacro(c), haptic = c.choice("haptic", HapticStyle.AUTO),
                 tapToHold = c.optBoolean("tapToHold"),
                 description = c.safeString("description", MAX_CONTROL_DESCRIPTION, ""),
+                volumeKeys = readVolumeKeys(c),
             )
         }
         require(controls.map { it.id }.toSet().size == controls.size) { "Control IDs must be unique." }
@@ -206,6 +229,16 @@ object Configuration {
             rollButtons = o.optBoolean("rollButtons") && !o.optBoolean("swipeButtons"),
             showGuideOnFirstPlay = o.optBoolean("showGuideOnFirstPlay", true),
         )
+    }
+
+    private fun readVolumeKeys(control: JSONObject): Set<VolumeKey> {
+        if (!control.has("volumeKeys")) return emptySet()
+        val keys = control.getJSONArray("volumeKeys")
+        require(keys.length() <= VolumeKey.entries.size) { "Too many volume keys." }
+        return (0 until keys.length()).mapTo(linkedSetOf()) { index ->
+            val name = keys.getString(index)
+            VolumeKey.entries.firstOrNull { it.name == name } ?: throw IllegalArgumentException("Invalid volume key.")
+        }
     }
 
     private fun readMacro(control: JSONObject): ButtonMacro? {

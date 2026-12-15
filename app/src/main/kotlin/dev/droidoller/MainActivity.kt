@@ -54,6 +54,7 @@ import dev.droidoller.core.ServerState
 import dev.droidoller.core.Settings
 import dev.droidoller.core.Transport
 import dev.droidoller.core.VolumeButtons
+import dev.droidoller.core.VolumeKey
 
 enum class Screen { HOME, PROFILES, SETTINGS, DIAGNOSTICS, GAME, EDITOR }
 
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
         battery = batteryStatus(this)
         identity = storage.identity(motion.fullMotion)
         server = DsuServer(identity, { input.snapshot }, { battery }, handoff = inputHandoff)
-        volumeButtons = VolumeButtons(input)
+        volumeButtons = VolumeButtons(input, scheduler)
         server.rumbleEnabled = settings.gameRumble && canVibrate
         serverWanted = savedInstanceState?.getBoolean("serverWanted") == true
         bluetoothWanted = savedInstanceState?.getBoolean("bluetoothWanted") == true
@@ -338,16 +339,15 @@ class MainActivity : ComponentActivity() {
 
     private fun handleMappedVolumeKey(event: KeyEvent): Boolean {
         if (!isGameInputActive() || !::volumeButtons.isInitialized) return false
-        val key = event.keyCode
-        val button = when (key) {
-            KeyEvent.KEYCODE_VOLUME_UP -> settings.volumeUp
-            KeyEvent.KEYCODE_VOLUME_DOWN -> settings.volumeDown
-            else -> null
+        val key = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> VolumeKey.UP
+            KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKey.DOWN
+            else -> return false
         }
-        if (button == null && !volumeButtons.owns(key)) return false
+        if (!volumeButtons.isMapped(key) && !volumeButtons.owns(key)) return false
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (button != null && event.repeatCount == 0 && !event.isCanceled) {
-                volumeButtons.down(key, button)
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && !event.isCanceled) {
+                volumeButtons.down(key)
             }
             KeyEvent.ACTION_UP -> volumeButtons.up(key, event.isCanceled)
             else -> return false

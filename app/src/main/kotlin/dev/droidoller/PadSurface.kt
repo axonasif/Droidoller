@@ -239,7 +239,17 @@ class PadSurface(context: Context) : View(context) {
         roundRect(canvas, b.x, b.y, horizontal, vertical, corner, fill)
         roundRect(canvas, b.x, b.y, horizontal, vertical, corner, blend(EDGE, ACCENT, fade), density)
         val ink = if (Color.luminance(fill) > .21f) 0xff092226.toInt() else TEXT
-        text(canvas, label, b.x, b.y, r * if (compact) .73f else .42f, ink, horizontal * 1.72f)
+        val volume = when (c.volumeKeys.size) {
+            0 -> null
+            1 -> c.volumeKeys.first().badge
+            else -> "Vol ±"
+        }
+        if (volume == null) {
+            text(canvas, label, b.x, b.y, r * if (compact) .73f else .42f, ink, horizontal * 1.72f)
+        } else {
+            text(canvas, label, b.x, b.y - vertical * .23f, r * if (compact) .57f else .40f, ink, horizontal * 1.62f)
+            text(canvas, volume, b.x, b.y + vertical * .42f, r * .24f, ink, horizontal * 1.48f)
+        }
     }
 
     private fun drawStick(canvas: Canvas, b: ControlBounds, c: Control, raw: Vec?, x: Float, y: Float, fade: Float) {
