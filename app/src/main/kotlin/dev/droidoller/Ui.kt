@@ -300,7 +300,15 @@ internal fun BluetoothConnection(activity: MainActivity) {
         }
         when (status.state) {
             BluetoothState.OFF, BluetoothState.ERROR -> {
-                TextButton(onClick = activity::startBluetooth) { Text("Start Bluetooth") }
+                FlowRow {
+                    TextButton(onClick = activity::startBluetooth) {
+                        Text(if (status.state == BluetoothState.ERROR) "Retry Bluetooth" else "Start Bluetooth")
+                    }
+                    if (status.state == BluetoothState.ERROR) {
+                        TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("View diagnostics") }
+                        TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Bluetooth settings") }
+                    }
+                }
             }
             BluetoothState.READY -> {
                 FlowRow {

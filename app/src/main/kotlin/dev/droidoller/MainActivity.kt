@@ -18,6 +18,8 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings as AndroidSettings
+import android.util.Log
 import android.view.KeyEvent
 import android.view.Surface
 import android.view.Window
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -55,6 +58,8 @@ enum class Screen { HOME, PROFILES, SETTINGS, DIAGNOSTICS, GAME, EDITOR }
 
 class MainActivity : ComponentActivity() {
     lateinit var storage: Storage
+        private set
+    internal lateinit var bluetoothJournal: BluetoothJournal
         private set
     lateinit var input: InputState
         private set
@@ -88,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private var serverWanted = false
     private var bluetoothWanted = false
     private var bluetoothEnablePrompt = false
+    private var manualBluetoothStart = false
     private lateinit var identity: Identity
     private var bluetooth: BluetoothPad? = null
     internal var bluetoothStatus by mutableStateOf(BluetoothStatus())
@@ -128,19 +134,27 @@ class MainActivity : ComponentActivity() {
         } else if (!granted) message = "Allow Nearby devices access in Android settings so Droidoller can receive local DSU packets."
     }
     private val bluetoothPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        bluetoothJournal.record("Nearby devices permission result: granted=${canUseBluetooth()}")
         if (bluetoothMode && bluetoothWanted) {
-            if (canUseBluetooth()) startBluetooth()
+            if (canUseBluetooth()) continueBluetoothStart()
             else {
                 bluetoothWanted = false
+                manualBluetoothStart = false
                 message = "Allow Nearby devices to start Bluetooth gamepad mode."
             }
         }
     }
     private val bluetoothEnable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         bluetoothEnablePrompt = false
+        val radio = bluetoothAdapterState()
+        bluetoothJournal.record("Enable dialog returned ${it.resultCode}; adapter=${radioName(radio)}")
         if (bluetoothMode && bluetoothWanted) {
-            if (bluetoothRadioEnabled()) resumeBluetooth()
-            else message = "Turn on Bluetooth to use gamepad mode."
+            if (radio == BluetoothAdapter.STATE_ON) resumeBluetooth()
+            else if (it.resultCode != RESULT_OK && radio != BluetoothAdapter.STATE_TURNING_ON) {
+                bluetoothWanted = false
+                manualBluetoothStart = false
+                message = "Turn on Bluetooth to use gamepad mode."
+            }
         }
     }
     private val bluetoothDiscoverability = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -148,12 +162,13 @@ class MainActivity : ComponentActivity() {
     }
     private val bluetoothRadio = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED || !bluetoothMode || !bluetoothWanted ||
-                !resumed || bluetoothEnablePrompt || !canUseBluetooth()) return
-            if (!bluetoothRadioEnabled()) {
-                if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop()
-            } else if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_ON) {
-                resumeBluetooth()
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (bluetoothMode || bluetoothWanted) bluetoothJournal.record("Adapter state changed to ${radioName(state)}")
+            if (!bluetoothMode || !bluetoothWanted || Build.VERSION.SDK_INT < 28) return
+            when (state) {
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> bluetooth?.stop()
+                BluetoothAdapter.STATE_ON -> resumeBluetooth()
             }
         }
     }
@@ -165,6 +180,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
         )
         storage = Storage(this)
+        bluetoothJournal = BluetoothJournal(storage.bluetoothEvents(), storage::saveBluetoothEvents,
+            mirror = { Log.i("DroidollerHID", it) })
         settings = supportedSettings(storage.settings())
         profiles = storage.profiles()
         selected = storage.selected()
@@ -194,6 +211,7 @@ class MainActivity : ComponentActivity() {
             guideOpen = shouldShowGuide() || (savedInstanceState.getBoolean("guideOpen") && hasGuide())
         }
         if (bluetoothAvailable) {
+            bluetoothJournal.record("App started; adapter=${radioName(bluetoothAdapterState())}; permission=${canUseBluetooth()}")
             // Bluetooth state broadcasts come from Android's Bluetooth process.
             ContextCompat.registerReceiver(this, bluetoothRadio, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                 ContextCompat.RECEIVER_EXPORTED)
@@ -237,7 +255,10 @@ class MainActivity : ComponentActivity() {
         clearGameInput()
         updateBluetoothInput()
         // Android can revoke HID registration in the background. Let it keep a live link where supported.
-        if (Build.VERSION.SDK_INT >= 28) bluetooth?.background()
+        if (Build.VERSION.SDK_INT >= 28) {
+            bluetooth?.registrationWindowFocused = false
+            bluetooth?.background()
+        }
         updateMotion()
         super.onPause()
     }
@@ -258,7 +279,11 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!::input.isInitialized) return
-        if (!hasFocus) clearGameInput() else updateWindow()
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.registrationWindowFocused = hasFocus && resumed
+        if (!hasFocus) clearGameInput() else {
+            updateWindow()
+            resumeBluetooth()
+        }
         updateBluetoothInput()
         updateMotion()
     }
@@ -348,34 +373,46 @@ class MainActivity : ComponentActivity() {
     internal fun startBluetooth() {
         if (!bluetoothMode || !bluetoothAvailable || Build.VERSION.SDK_INT < 28) return
         bluetoothWanted = true
+        manualBluetoothStart = true
+        bluetoothJournal.record("Start Bluetooth tapped; adapter=${radioName(bluetoothAdapterState())}; permission=${canUseBluetooth()}")
+        continueBluetoothStart()
+    }
+
+    private fun continueBluetoothStart() {
+        if (!bluetoothMode || !bluetoothWanted || Build.VERSION.SDK_INT < 28) return
         if (!canUseBluetooth()) {
             bluetoothPermissions.launch(arrayOf(
                 Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE,
             ))
             return
         }
-        if (bluetoothRadioEnabled()) {
+        val radio = bluetoothAdapterState()
+        if (radio == BluetoothAdapter.STATE_ON) {
             resumeBluetooth()
-        } else if (!bluetoothEnablePrompt) {
+        } else if (radio != BluetoothAdapter.STATE_TURNING_ON && !bluetoothEnablePrompt) {
             try {
                 bluetoothEnablePrompt = true
+                bluetoothJournal.record("Opening Android Bluetooth enable dialog")
                 bluetoothEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             } catch (_: android.content.ActivityNotFoundException) {
                 bluetoothEnablePrompt = false
+                bluetoothJournal.record("Android Bluetooth enable dialog unavailable")
                 message = "Turn on Bluetooth in Android settings."
             } catch (_: SecurityException) {
                 bluetoothEnablePrompt = false
+                bluetoothJournal.record("Permission denied while opening Android Bluetooth enable dialog")
                 message = "Allow Nearby devices to turn on Bluetooth."
             }
         }
     }
 
     private fun resumeBluetooth() {
-        if (!resumed || Build.VERSION.SDK_INT < 28 || !canUseBluetooth() || !bluetoothRadioEnabled()) return
+        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || !resumed || !hasWindowFocus() ||
+            Build.VERSION.SDK_INT < 28 || bluetoothAdapterState() != BluetoothAdapter.STATE_ON) return
         if (bluetooth == null) {
             val store = storage
             bluetooth = BluetoothPad(this, identity.mac, { input.snapshot }, { battery },
-                store.bluetoothHistory(), store::saveBluetoothHistory, inputHandoff) { next ->
+                store.bluetoothHistory(), store::saveBluetoothHistory, inputHandoff, bluetoothJournal) { next ->
                 val changedHost = (bluetoothStatus.state == BluetoothState.CONNECTED) != (next.state == BluetoothState.CONNECTED)
                 bluetoothStatus = next
                 if (changedHost && bluetoothMode) {
@@ -386,14 +423,40 @@ class MainActivity : ComponentActivity() {
             }
         }
         bluetooth?.rumblePlayback = settings.rumblePlayback
-        bluetooth?.start(settings.bluetoothAutoReconnect)
+        bluetooth?.registrationWindowFocused = true
+        bluetooth?.start(settings.bluetoothAutoReconnect, manualBluetoothStart)
+        manualBluetoothStart = false
         updateBluetoothInput()
     }
 
     internal fun stopBluetooth() {
+        if (bluetoothWanted) bluetoothJournal.record("Stop Bluetooth requested")
         bluetoothWanted = false
+        manualBluetoothStart = false
         clearGameInput()
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop()
+    }
+
+    internal fun openAndroidBluetoothSettings() {
+        try {
+            startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (_: android.content.ActivityNotFoundException) {
+            inform("Open Bluetooth in Android Settings.")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun bluetoothReport(): String = buildString {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        appendLine("Droidoller Bluetooth diagnostics")
+        appendLine("App ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)}) · $packageName")
+        appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("Adapter ${radioName(bluetoothAdapterState())}; Nearby devices granted=${canUseBluetooth()}")
+        appendLine("Gamepad ${bluetoothStatus.state}; auto-reconnect=${settings.bluetoothAutoReconnect}")
+        bluetoothStatus.error?.let { appendLine(it) }
+        appendLine()
+        appendLine("App Bluetooth events (UTC)")
+        for (event in bluetoothJournal.entries.value) appendLine(event)
     }
 
     internal fun makeBluetoothDiscoverable() {
@@ -498,10 +561,10 @@ class MainActivity : ComponentActivity() {
         message = if (motion.calibrate()) "Tilt neutral saved." else "Hold the screen at a more upright angle, then calibrate again."
     }
 
-    fun copy(text: String) {
+    fun copy(text: String, label: String = "Droidoller address") {
         getSystemService(android.content.ClipboardManager::class.java)
-            .setPrimaryClip(android.content.ClipData.newPlainText("Droidoller address", text))
-        if (Build.VERSION.SDK_INT < 33) message = "Copied $text"
+            .setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+        if (Build.VERSION.SDK_INT < 33) message = if (label == "Droidoller address") "Copied $text" else "Copied $label"
     }
 
     fun consumeMessage() { message = null }
@@ -604,13 +667,21 @@ class MainActivity : ComponentActivity() {
         checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
         checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
 
-    private fun bluetoothRadioEnabled(): Boolean {
-        if (!canUseBluetooth()) return false
+    private fun bluetoothAdapterState(): Int {
+        if (!canUseBluetooth()) return BluetoothAdapter.ERROR
         return try {
-            getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+            getSystemService(BluetoothManager::class.java)?.adapter?.state ?: BluetoothAdapter.ERROR
         } catch (_: SecurityException) {
-            false
+            BluetoothAdapter.ERROR
         }
+    }
+
+    private fun radioName(state: Int) = when (state) {
+        BluetoothAdapter.STATE_OFF -> "off"
+        BluetoothAdapter.STATE_TURNING_ON -> "turning on"
+        BluetoothAdapter.STATE_ON -> "on"
+        BluetoothAdapter.STATE_TURNING_OFF -> "turning off"
+        else -> "unavailable"
     }
 
     @Suppress("DEPRECATION")

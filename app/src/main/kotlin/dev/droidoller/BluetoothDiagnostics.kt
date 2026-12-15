@@ -1,0 +1,55 @@
+package dev.droidoller
+
+import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Small app-owned journal. Callers record lifecycle events and API outcomes, never host identifiers. */
+internal class BluetoothJournal(
+    saved: String,
+    private val persist: (String) -> Unit,
+    private val mirror: (String) -> Unit = {},
+    private val now: () -> Instant = Instant::now,
+) {
+    private val events = MutableStateFlow(saved.takeLast(MAX_EVENTS * MAX_LINE)
+        .lineSequence().filter { it.isNotBlank() }.map { it.take(MAX_LINE) }.toList().takeLast(MAX_EVENTS))
+    val entries = events.asStateFlow()
+
+    @Synchronized
+    fun record(event: String) {
+        val detail = event.replace('\n', ' ').replace('\r', ' ').take(MAX_LINE - 36)
+        val recent = (events.value + "${now()}  $detail").takeLast(MAX_EVENTS)
+        events.value = recent
+        persist(recent.joinToString("\n"))
+        mirror(detail)
+    }
+
+    private companion object {
+        const val MAX_EVENTS = 120
+        const val MAX_LINE = 240
+    }
+}
+
+internal enum class HidStartupFailure(val message: String, val retryable: Boolean = true) {
+    PROXY_UNAVAILABLE("Android could not open the Bluetooth HID service."),
+    PROXY_TIMEOUT("Android did not connect to the Bluetooth HID service."),
+    FOREGROUND_TIMEOUT("Android did not make Droidoller ready to register in the foreground."),
+    REGISTRATION_REJECTED("Android refused Bluetooth gamepad registration."),
+    REGISTRATION_TIMEOUT("Android did not confirm Bluetooth gamepad registration."),
+    REGISTRATION_LOST("Android stopped Bluetooth gamepad mode."),
+    SERVICE_LOST("Android disconnected the Bluetooth HID service."),
+    PERMISSION("Allow Nearby devices to use Bluetooth gamepad mode.", retryable = false),
+}
+
+/** A foreground session can recover twice. Stop, a new foreground session, or a manual retry starts a new budget. */
+internal class HidStartupRecovery {
+    var attempt = 1
+        private set
+
+    fun reset() { attempt = 1 }
+
+    fun nextDelay(failure: HidStartupFailure): Long? {
+        if (!failure.retryable || attempt >= 3) return null
+        return if (attempt++ == 1) 750L else 1_500L
+    }
+}

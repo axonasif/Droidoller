@@ -1,6 +1,8 @@
 package dev.droidoller
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
@@ -41,6 +43,7 @@ internal class BluetoothPad(
     recentHosts: List<String>,
     saveRecent: (List<String>) -> Unit,
     private val handoff: InputHandoff,
+    private val journal: BluetoothJournal,
     private val statusChanged: (BluetoothStatus) -> Unit,
 ) {
     private val app = context.applicationContext
@@ -53,8 +56,14 @@ internal class BluetoothPad(
     private var status = BluetoothStatus()
     private val reconnect = BluetoothReconnect(recentHosts, saveRecent)
     private var foreground = false
-    private var registrationRetry = false
-    private val restart = Runnable { guarded { if (foreground && session == null) open() } }
+    private val recovery = HidStartupRecovery()
+    private var restartPending = false
+    @Volatile var registrationWindowFocused = false
+    private val restart = Runnable {
+        restartPending = false
+        guarded { if (foreground && session == null) open() }
+    }
+    private enum class Phase { BINDING, WAITING_FOR_FOREGROUND, REGISTERING, REGISTERED }
     @Volatile private var playing = false
     @Volatile private var motor = 0
     @Volatile private var motorAt = 0L
@@ -65,19 +74,31 @@ internal class BluetoothPad(
 
     val rumbleLevel get() = if (playing && SystemClock.uptimeMillis() - motorAt < 250) motor else 0
 
-    fun start(autoReconnect: Boolean) = enqueue {
+    fun start(autoReconnect: Boolean, manual: Boolean) = enqueue {
+        val newRequest = !foreground || manual
         foreground = true
-        registrationRetry = true
         reconnect.enabled = autoReconnect
-        reconnect.begin()
-        queue.removeCallbacks(restart)
-        session?.resume() ?: open()
+        if (newRequest) {
+            recovery.reset()
+            reconnect.begin()
+            cancelRestart()
+            journal.record(if (manual) "Gamepad start requested" else "Activity resumed with gamepad enabled")
+        }
+        val active = session
+        if (active != null) active.resume()
+        else if (!restartPending && (newRequest || status.state != BluetoothState.ERROR)) open()
     }
 
     fun background() = enqueue {
         foreground = false
-        queue.removeCallbacks(restart)
-        session?.pause()
+        cancelRestart()
+        val active = session
+        if (active?.registered == false) {
+            journal.record("Activity paused during HID startup; releasing the pending session")
+            stopOnWorker()
+        } else {
+            active?.pause()
+        }
     }
 
     fun setAutoReconnect(enabled: Boolean) = enqueue {
@@ -90,22 +111,19 @@ internal class BluetoothPad(
     }
 
     private fun open() {
-        if (adapter?.isEnabled != true) {
-            stopOnWorker("Turn on Bluetooth, then try again.")
-            return
-        }
+        if (!foreground || !registrationWindowFocused) return
+        val radio = adapter
+        val radioState = radio?.state
+        journal.record("HID start attempt ${recovery.attempt}/3; adapter state=${radioState ?: "unavailable"}")
+        if (radio == null || radioState != BluetoothAdapter.STATE_ON) return
         rumbleCommands = 0
         rumbleInput.reset()
         publish(BluetoothStatus(BluetoothState.STARTING))
         val next = Session()
         session = next
-        if (adapter?.getProfileProxy(app, next, BluetoothProfile.HID_DEVICE) != true) {
-            stopOnWorker("This phone does not offer Bluetooth HID Device mode.")
-        } else queue.postDelayed({
-            if (session === next && status.state == BluetoothState.STARTING) {
-                stopOnWorker("Android did not activate Bluetooth gamepad mode on this phone.")
-            }
-        }, 5_000)
+        val accepted = radio.getProfileProxy(app, next, BluetoothProfile.HID_DEVICE)
+        journal.record("getProfileProxy(HID_DEVICE) returned $accepted")
+        if (accepted) next.armStartupTimeout() else startupFailed(HidStartupFailure.PROXY_UNAVAILABLE)
     }
 
     fun refreshHosts() = enqueue { session?.refreshHosts() }
@@ -140,12 +158,13 @@ internal class BluetoothPad(
         try {
             action()
         } catch (_: SecurityException) {
-            stopOnWorker("Allow Nearby devices to use Bluetooth gamepad mode.")
+            startupFailed(HidStartupFailure.PERMISSION)
         }
     }
 
     private fun publish(value: BluetoothStatus) {
         if (value == status) return
+        if (value.state != status.state) journal.record("Gamepad state: ${status.state} → ${value.state}")
         status = value
         main.post { statusChanged(value) }
     }
@@ -160,28 +179,37 @@ internal class BluetoothPad(
         rumbleInput.takePeak()
     }
 
-    private fun stopOnWorker(error: String? = null) {
+    private fun stopOnWorker(next: BluetoothStatus = BluetoothStatus(BluetoothState.OFF)) {
         val previous = session
         session = null
         previous?.close()
         clearMotor()
-        publish(BluetoothStatus(if (error == null) BluetoothState.OFF else BluetoothState.ERROR, error = error))
+        publish(next)
     }
 
     private fun shutdown() {
         foreground = false
-        queue.removeCallbacks(restart)
+        cancelRestart()
         stopOnWorker()
     }
 
-    private fun registrationLost(error: String) {
+    private fun cancelRestart() {
+        restartPending = false
+        queue.removeCallbacks(restart)
+    }
+
+    private fun startupFailed(failure: HidStartupFailure) {
+        journal.record("HID failure ${failure.name}")
         playing = false
-        stopOnWorker(error)
-        // Android may deliver its background unregistration after the activity has already resumed.
-        if (foreground && registrationRetry) {
-            registrationRetry = false
-            queue.postDelayed(restart, 600)
+        val delay = if (foreground) recovery.nextDelay(failure) else null
+        if (delay == null) {
+            stopOnWorker(BluetoothStatus(BluetoothState.ERROR, error = failure.message))
+            return
         }
+        stopOnWorker(BluetoothStatus(BluetoothState.STARTING, error = "${failure.message} Retrying…"))
+        restartPending = true
+        journal.record("Scheduling fresh proxy and registration after ${delay} ms")
+        queue.postDelayed(restart, delay)
     }
 
     private inner class Session : BluetoothHidDevice.Callback(), BluetoothProfile.ServiceListener {
@@ -191,6 +219,20 @@ internal class BluetoothPad(
         private var codec = SwitchHid(serial)
         private var reportProtocol = true
         private var epoch = 0L
+        private var phase = Phase.BINDING
+        private var reportedImportance: Int? = null
+        val registered get() = phase == Phase.REGISTERED
+        private val requestRegistration = Runnable { current(::registerWhenVisible) }
+        private val startupTimeout = Runnable {
+            current {
+                when (phase) {
+                    Phase.BINDING -> startupFailed(HidStartupFailure.PROXY_TIMEOUT)
+                    Phase.WAITING_FOR_FOREGROUND -> startupFailed(HidStartupFailure.FOREGROUND_TIMEOUT)
+                    Phase.REGISTERING -> startupFailed(HidStartupFailure.REGISTRATION_TIMEOUT)
+                    Phase.REGISTERED -> Unit
+                }
+            }
+        }
         private val neutral = PadState()
         private val connectionTimeout = Runnable {
             current {
@@ -217,23 +259,60 @@ internal class BluetoothPad(
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) = enqueue {
             if (session !== this) {
                 adapter?.closeProfileProxy(profile, proxy)
+                journal.record("Closed a HID proxy delivered after its session ended")
                 return@enqueue
             }
-            hid = proxy as BluetoothHidDevice
+            if (profile != BluetoothProfile.HID_DEVICE || proxy !is BluetoothHidDevice) {
+                adapter?.closeProfileProxy(profile, proxy)
+                startupFailed(HidStartupFailure.PROXY_UNAVAILABLE)
+                return@enqueue
+            }
+            hid = proxy
+            journal.record("HID service connected")
+            phase = Phase.WAITING_FOR_FOREGROUND
+            armStartupTimeout()
+            queue.postDelayed(requestRegistration, 250)
+        }
+
+        fun armStartupTimeout() {
+            queue.removeCallbacks(startupTimeout)
+            queue.postDelayed(startupTimeout, 5_000)
+        }
+
+        private fun registerWhenVisible() {
+            if (phase != Phase.WAITING_FOR_FOREGROUND || !foreground || !registrationWindowFocused) return
+            val process = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(process)
+            if (process.importance != reportedImportance) {
+                reportedImportance = process.importance
+                journal.record("HID registration foreground check: importance=${process.importance}")
+            }
+            if (process.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) {
+                queue.postDelayed(requestRegistration, 250)
+                return
+            }
             val sdp = BluetoothHidDeviceAppSdpSettings("Wireless Gamepad", "Droidoller gamepad", "",
                 BluetoothHidDevice.SUBCLASS2_GAMEPAD, SwitchHid.descriptor())
-            if (hid?.registerApp(sdp, null, null, callbacks, this) != true) {
-                stopOnWorker("Android refused to register the Bluetooth gamepad.")
-            }
+            phase = Phase.REGISTERING
+            armStartupTimeout()
+            val accepted = hid?.registerApp(sdp, null, null, callbacks, this) == true
+            journal.record("registerApp returned $accepted; awaiting registration callback=$accepted")
+            if (!accepted) startupFailed(HidStartupFailure.REGISTRATION_REJECTED)
         }
 
         override fun onServiceDisconnected(profile: Int) =
-            enqueue { current { registrationLost("Bluetooth disconnected. Start Bluetooth to reconnect.") } }
+            enqueue { current {
+                journal.record("HID service disconnected; phase=$phase")
+                startupFailed(HidStartupFailure.SERVICE_LOST)
+            } }
 
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) = current {
+            journal.record("Registration callback: registered=$registered; virtual cable=${pluggedDevice != null}")
             if (!registered) {
-                registrationLost("Android stopped Bluetooth gamepad mode.")
-            } else {
+                startupFailed(HidStartupFailure.REGISTRATION_LOST)
+            } else if (phase == Phase.REGISTERING) {
+                phase = Phase.REGISTERED
+                queue.removeCallbacks(startupTimeout)
                 val connected = hid?.connectedDevices?.firstOrNull()
                 if (connected != null) attach(connected) else {
                     ready()
@@ -243,6 +322,8 @@ internal class BluetoothPad(
         }
 
         override fun onConnectionStateChanged(peer: BluetoothDevice, connection: Int) = current {
+            journal.record("Host connection callback: state=$connection")
+            if (!registered) return@current
             when (connection) {
                 BluetoothProfile.STATE_CONNECTED -> attach(peer)
                 BluetoothProfile.STATE_CONNECTING -> if (device == null && pending == null) connecting(peer)
@@ -254,6 +335,7 @@ internal class BluetoothPad(
 
         private fun attach(peer: BluetoothDevice) {
             if (peer.bondState != BluetoothDevice.BOND_BONDED || (device != null && device != peer)) {
+                journal.record("Rejected a host connection: host unpaired or another host active")
                 hid?.disconnect(peer)
                 return
             }
@@ -309,6 +391,10 @@ internal class BluetoothPad(
         }
 
         fun resume() {
+            if (phase == Phase.WAITING_FOR_FOREGROUND) {
+                queue.removeCallbacks(requestRegistration)
+                queue.postDelayed(requestRegistration, 250)
+            }
             val peer = device
             if (peer != null) {
                 if (hid?.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) startTicks()
@@ -325,7 +411,9 @@ internal class BluetoothPad(
         fun connect(address: String) {
             if (!foreground || status.state != BluetoothState.READY) return
             val peer = adapter?.bondedDevices?.firstOrNull { it.address == address } ?: return
-            if (hid?.connect(peer) == true) connecting(peer)
+            val accepted = hid?.connect(peer) == true
+            journal.record("Host connect request returned $accepted")
+            if (accepted) connecting(peer)
             else ready(CONNECT_FAILED)
         }
 
@@ -387,6 +475,8 @@ internal class BluetoothPad(
         fun close() {
             queue.removeCallbacks(ticks)
             queue.removeCallbacks(connectionTimeout)
+            queue.removeCallbacks(startupTimeout)
+            queue.removeCallbacks(requestRegistration)
             val proxy = hid ?: return
             runCatching {
                 val peer = device
@@ -399,7 +489,11 @@ internal class BluetoothPad(
                 }
             }
             runCatching { proxy.unregisterApp() }
+                .onSuccess { journal.record("unregisterApp returned $it") }
+                .onFailure { journal.record("unregisterApp failed with ${it.javaClass.simpleName}") }
             runCatching { adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy) }
+                .onSuccess { journal.record("Closed HID service proxy") }
+                .onFailure { journal.record("Closing HID service proxy failed with ${it.javaClass.simpleName}") }
         }
     }
 

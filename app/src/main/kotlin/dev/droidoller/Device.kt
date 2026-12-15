@@ -48,6 +48,10 @@ class Storage(context: Context) {
         prefs.edit { putString("bluetoothHistory", addresses.joinToString(",")) }
     }
 
+    internal fun bluetoothEvents(): String = prefs.getString("bluetoothEvents", "").orEmpty()
+
+    internal fun saveBluetoothEvents(events: String) = prefs.edit { putString("bluetoothEvents", events) }
+
     fun saveProfiles(profiles: List<Profile>, selected: String) {
         prefs.edit {
             putString("profiles", Configuration.saveProfiles(profiles))

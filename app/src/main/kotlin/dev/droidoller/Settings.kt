@@ -1,5 +1,7 @@
 package dev.droidoller
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,9 +10,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,7 +39,10 @@ import dev.droidoller.core.StickCue
 import dev.droidoller.core.StickFeedbackSettings
 import dev.droidoller.core.StickFeel
 import dev.droidoller.core.Vec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 internal enum class SettingsSection(val label: String) {
@@ -329,6 +336,7 @@ internal fun Diagnostics(activity: MainActivity, stats: ServerStats, addresses: 
         Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (activity.bluetoothMode) {
                 val status = activity.bluetoothStatus
+                BluetoothEventLog(activity)
                 PanelGroup("Bluetooth HID") {
                     DiagnosticRow("State", status.state.display())
                     DiagnosticRow("Host", status.host ?: "None")
@@ -364,6 +372,7 @@ internal fun Diagnostics(activity: MainActivity, stats: ServerStats, addresses: 
                 stats.error?.let { Text(it, color = Notice, fontSize = 12.sp) }
                 Hint("Cadence measures successful UDP send ticks. For network jitter and counter gaps, use the Python client.")
             }
+            if (activity.bluetoothAvailable) BluetoothEventLog(activity)
         }
     }
     @Composable fun Inputs(modifier: Modifier) {
@@ -393,6 +402,56 @@ internal fun Diagnostics(activity: MainActivity, stats: ServerStats, addresses: 
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Network(Modifier.fillMaxWidth())
         Inputs(Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun BluetoothEventLog(activity: MainActivity) {
+    val entries by activity.bluetoothJournal.entries.collectAsState()
+    val scope = rememberCoroutineScope()
+    var fullLog by rememberSaveable { mutableStateOf(false) }
+    var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
+    val writer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val report = pendingExport
+        pendingExport = null
+        if (uri != null && report != null) scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(activity.contentResolver.openOutputStream(uri, "wt")).use {
+                        it.write(report.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+            activity.inform(if (result.isSuccess) "Bluetooth log exported." else "Could not export the Bluetooth log.")
+        }
+    }
+    PanelGroup("Bluetooth event log") {
+        FlowRow {
+            TextButton(onClick = { activity.copy(activity.bluetoothReport(), "Bluetooth log") }) { Text("Copy log") }
+            TextButton(onClick = {
+                pendingExport = activity.bluetoothReport()
+                writer.launch("droidoller-bluetooth-log.txt")
+            }) { Text("Export .txt") }
+            TextButton(onClick = { fullLog = true }, enabled = entries.isNotEmpty()) { Text("View full log") }
+            if (activity.bluetoothMode && activity.bluetoothStatus.state == BluetoothState.ERROR) {
+                TextButton(onClick = activity::startBluetooth) { Text("Retry Bluetooth") }
+            }
+        }
+        if (entries.isEmpty()) {
+            Hint("Start Bluetooth to record connection and registration events.")
+        } else {
+            Text(entries.takeLast(5).joinToString("\n"), color = TextMuted, fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (fullLog) {
+        AlertDialog(onDismissRequest = { fullLog = false }, title = { Text("Bluetooth event log") },
+            text = {
+                SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(entries.joinToString("\n"), fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }, confirmButton = { TextButton(onClick = { fullLog = false }) { Text("Done") } })
     }
 }
 
