@@ -40,6 +40,17 @@ class ControllerFeelTest {
         assertEquals(PadState(), input.snapshot)
     }
 
+    @Test fun rollKeepsADirectHitOnAnElongatedFaceButtonBesideADuplicate() {
+        val wide = b.copy(x = .8f, label = "Brake")
+        val duplicate = b.copy(id = "other-brake", x = .8955f, y = .552f)
+        val start = r.copy(id = "x", button = Button.NORTH)
+        val input = InputState(profile.copy(controls = listOf(wide, duplicate, start)))
+        val router = PointerRouter(input, TestInputScheduler())
+        assertEquals(start, router.down(1, 830f, 110f, 1f, 1000f, 500f))
+        assertEquals(wide, router.move(1, 845f, 276f, 1f))
+        assertEquals(Button.SOUTH.bit, input.snapshot.buttons)
+    }
+
     @Test fun dpadHasACenterAndStableTransitionsIntoDiagonals() {
         val diagonal = Button.RIGHT.bit or Button.UP.bit
         assertEquals(0, dpadDirection(.14f, .12f, 0))

@@ -268,7 +268,7 @@ internal fun Editor(activity: MainActivity) {
                                     if (gesture == ButtonGesture.SWIPE) {
                                         Hint("Hold one regular button and slide onto another to press both.")
                                     } else if (gesture == ButtonGesture.ROLL) {
-                                        Hint("Slide between face buttons to switch presses. The space between close buttons can press both.")
+                                        Hint("Slide between nearby A, B, X or Y buttons to switch presses. Their edges can press both briefly.")
                                     }
                                     Choice("Button labels", current.labels, Labels.entries, { it.display() }) {
                                         history.edit(history.current.copy(labels = it))
@@ -395,15 +395,20 @@ private fun ButtonActions(control: Control, labels: Labels, update: (Control) ->
     val macro = control.macro
     val names: (Button) -> String = { buttonName(it, labels) }
     PanelGroup("Button actions") {
-        Choice(if (macro == null) "DSU button" else "First output", control.button, Button.entries, names) {
+        Choice(if (macro == null) "Mapped button" else "First output", control.button, Button.entries, names) {
             update(control.copy(button = it))
         }
         HapticChoice(control, update)
         Toggle("Button macro", macro != null) { enabled ->
-            update(control.copy(macro = if (enabled) ButtonMacro() else null))
+            update(control.copy(macro = if (enabled) ButtonMacro() else null, tapToHold = false))
         }
         if (macro == null) {
-            Toggle("Use touch pressure", control.pressure) { update(control.copy(pressure = it)) }
+            Toggle("Tap to hold", control.tapToHold) { update(control.copy(tapToHold = it)) }
+            if (control.tapToHold) {
+                Hint("Tap again or press another button with the same mapping to release.")
+            } else {
+                Toggle("Use touch pressure", control.pressure) { update(control.copy(pressure = it)) }
+            }
             return@PanelGroup
         }
 

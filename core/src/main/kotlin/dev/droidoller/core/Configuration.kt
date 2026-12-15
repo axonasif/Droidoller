@@ -133,6 +133,7 @@ object Configuration {
                         .put("combined", combined)
                 }).also { encoded ->
                     if (c.haptic != HapticStyle.AUTO) encoded.put("haptic", c.haptic.name)
+                    if (c.tapToHold) encoded.put("tapToHold", true)
                     c.macro?.let { macro ->
                         encoded.put("macro", JSONObject().put("tapMillis", macro.tapMillis)
                             .put("followUps", JSONArray(macro.followUps.map { it.name })))
@@ -163,6 +164,7 @@ object Configuration {
                 ), c.number("opacity", .15f, 1f, 1f), c.optInt("color", 0xff19212a.toInt()),
                 c.optBoolean("hidden"), c.optBoolean("pressure"),
                 macro = readMacro(c), haptic = c.choice("haptic", HapticStyle.AUTO),
+                tapToHold = c.optBoolean("tapToHold"),
             )
         }
         require(controls.map { it.id }.toSet().size == controls.size) { "Control IDs must be unique." }

@@ -167,6 +167,14 @@ class ConfigurationTest {
         assertEquals(RumblePlayback.IMMERSIVE, Configuration.decodeSettings("{}").rumblePlayback)
     }
 
+    @Test fun tapToHoldSurvivesSavingAndSharingAndDefaultsOffForOlderProfiles() {
+        val preset = Presets.baseline("standard")
+        val profile = preset.copy(controls = preset.controls.map { it.copy(tapToHold = it.id == "l") })
+        assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
+        assertEquals(profile.controls, Configuration.import(Configuration.export(profile)).controls)
+        assertTrue(Configuration.import(Configuration.export(preset)).controls.none { it.tapToHold })
+    }
+
     @Test fun defaultsToBluetoothAndEnablesBothKindsOfFeedback() {
         val defaults = Configuration.decodeSettings("{}")
         assertEquals(Transport.BLUETOOTH, defaults.transport)

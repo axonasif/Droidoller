@@ -24,6 +24,7 @@ class InputState(
     )
 
     private val digital = mutableMapOf<Any, Digital>()
+    private val latchedSources = mutableMapOf<Button, Any>()
     private val buttonTiming = scheduler?.let { ButtonTiming(it, nowMillis, ::publish) }
     private var cancelledButtons = 0
     private val sticks = linkedMapOf<String, Stick>()
@@ -65,6 +66,25 @@ class InputState(
         val previous = digital.remove(source) ?: return
         if (cancelled) cancelledButtons = cancelledButtons or previous.mask
         changed()
+    }
+
+    internal fun toggleLatch(button: Button, source: Any) {
+        if (releaseLatch(button)) return
+        latchedSources[button] = source
+        button(source, button)
+    }
+
+    internal fun releaseLatch(button: Button, source: Any? = null, cancelled: Boolean = false): Boolean {
+        val owner = latchedSources[button] ?: return false
+        if (source != null && owner !== source) return false
+        latchedSources.remove(button)
+        releaseButton(owner, cancelled)
+        return true
+    }
+
+    internal fun clearLatches() {
+        for (source in latchedSources.values) releaseButton(source, cancelled = true)
+        latchedSources.clear()
     }
 
     fun stick(control: Control, raw: Vec) {
@@ -128,6 +148,7 @@ class InputState(
 
     fun clear() {
         digital.clear()
+        latchedSources.clear()
         buttonTiming?.clear()
         cancelledButtons = 0
         sticks.clear()
@@ -238,6 +259,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         var secondary: Control? = null
         var primary: Control? = null
         val chordSource = if (rolling) Any() else null
+        var suppressedButtons = 0
         var direction = 0
     }
     private data class Target(val control: Control, val bounds: ControlBounds) {
@@ -320,7 +342,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         val touch = touches[id] ?: return null
         if (touch.rolling) return roll(touch, rollTargets(x, y, touch.primary), pressure)
         val entered = update(touch, screenX, screenY, pressure)
-        if (input.profile.swipeButtons && touch.control.kind == ControlKind.BUTTON && touch.control.macro == null) {
+        if (input.profile.swipeButtons && touch.control.isMomentaryButton()) {
             return swipe(touch, x, y, pressure)
         }
         return entered
@@ -328,14 +350,16 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
 
     private fun canRoll() = input.profile.rollButtons && !input.profile.swipeButtons
 
-    private fun Control.isFaceButton() = kind == ControlKind.BUTTON && macro == null &&
+    private fun Control.isMomentaryButton() = kind == ControlKind.BUTTON && macro == null && !tapToHold
+
+    private fun Control.isFaceButton() = isMomentaryButton() &&
         (button == Button.EAST || button == Button.SOUTH || button == Button.NORTH || button == Button.WEST)
 
     /** One-based indices of the nearest and overlapping face buttons, packed into two bytes. */
     private fun rollTargets(x: Float, y: Float, held: Control?): Int {
         val layout = targets()
-        val top = layout.firstOrNull { it.contains(x, y) }?.control
-        if (top != null && !top.isFaceButton()) return 0
+        val top = layout.indexOfFirst { it.contains(x, y) }
+        if (top >= 0 && !layout[top].control.isFaceButton()) return 0
         var first = -1
         var second = -1
         var firstScore = Float.POSITIVE_INFINITY
@@ -359,7 +383,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
                 secondScore = score
             }
         }
-        if (first < 0) return 0
+        if (first < 0) return top + 1
         val a = layout[first]
         if (second >= 0 && secondScore - firstScore <= .37f) {
             val b = layout[second]
@@ -372,7 +396,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
                 if (along in .28f.. .72f) return (first + 1) or ((second + 1) shl 8)
             }
         }
-        return if (a.control == held || a.contains(x, y)) first + 1 else 0
+        return if (a.contains(x, y) || (top < 0 && a.control == held)) first + 1 else top + 1
     }
 
     private fun startRoll(id: Int, control: Control, pressure: Float, choice: Int): Control {
@@ -390,9 +414,12 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
             secondary != null && secondary != touch.primary && secondary != touch.secondary -> secondary
             else -> null
         }
-        if (primary == null) input.releaseButton(touch) else pressButton(touch, primary, pressure)
+        fun enters(button: Button) = button != touch.primary?.button && button != touch.secondary?.button
+        if (primary == null) input.releaseButton(touch)
+        else pressButton(touch, touch, primary, pressure, enters(primary.button))
         val chord = checkNotNull(touch.chordSource)
-        if (secondary == null) input.releaseButton(chord) else pressButton(chord, secondary, pressure)
+        if (secondary == null) input.releaseButton(chord)
+        else pressButton(touch, chord, secondary, pressure, enters(secondary.button))
         touch.primary = primary
         touch.secondary = secondary
         return entered
@@ -401,9 +428,9 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
     private fun swipe(touch: Touch, x: Float, y: Float, pressure: Float): Control? {
         val target = targets().firstOrNull { it.contains(x, y) }?.control
         val previous = touch.secondary
-        val next = target?.takeIf { it.kind == ControlKind.BUTTON && it.macro == null && it.id != touch.control.id }
+        val next = target?.takeIf { it.isMomentaryButton() && it.id != touch.control.id }
             ?: previous?.takeIf { target == null && nearButton(it, x, y) }
-        if (next != null) pressButton(touch, next, pressure)
+        if (next != null) pressButton(touch, touch, next, pressure, next.button != previous?.button)
         else if (previous != null) input.releaseButton(touch)
         touch.secondary = next
         return next?.takeIf { it != previous }
@@ -416,7 +443,15 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         return dx * dx + dy * dy <= b.radius * b.radius * 1.25f
     }
 
-    private fun pressButton(source: Any, control: Control, pressure: Float) {
+    private fun pressButton(touch: Touch, source: Any, control: Control, pressure: Float, entering: Boolean) {
+        if (entering && input.releaseLatch(control.button)) {
+            // This touch releases the latch. Its pressure updates must not press it again.
+            touch.suppressedButtons = touch.suppressedButtons or control.button.bit
+        }
+        if (touch.suppressedButtons and control.button.bit != 0) {
+            input.releaseButton(source)
+            return
+        }
         val level = if (control.pressure) (pressure.coerceIn(0f, 1f) * 255).toInt().coerceAtLeast(1) else 255
         input.button(source, control.button, level)
     }
@@ -426,18 +461,22 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         val touch = Touch(control, bounds.radius, if (floating) Vec(x, y) else Vec(bounds.x, bounds.y))
         touches[id] = touch
         val macro = control.macro
-        if (macro != null) macros.start(control, macro) else update(touch, x, y, pressure)
+        when {
+            macro != null -> macros.start(control, macro)
+            control.tapToHold -> input.toggleLatch(control.button, touch)
+            else -> update(touch, x, y, pressure, entering = true)
+        }
     }
 
-    private fun update(touch: Touch, x: Float, y: Float, pressure: Float): Control? {
+    private fun update(touch: Touch, x: Float, y: Float, pressure: Float, entering: Boolean = false): Control? {
         val control = touch.control
-        if (control.macro != null) return null
+        if (control.macro != null || control.tapToHold) return null
         when (control.kind) {
             ControlKind.STICK -> {
                 val travel = touch.radius * control.stick.range
                 input.stick(control, Vec((x - touch.origin.x) / travel, (touch.origin.y - y) / travel))
             }
-            ControlKind.BUTTON -> pressButton(control.id, control, pressure)
+            ControlKind.BUTTON -> pressButton(touch, control.id, control, pressure, entering)
             ControlKind.DPAD -> {
                 val dx = (x - touch.origin.x) / touch.radius
                 val dy = (touch.origin.y - y) / touch.radius
@@ -465,6 +504,10 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
 
     private fun releaseTouch(id: Int, cancelled: Boolean): Control? {
         val touch = touches.remove(id) ?: return null
+        if (touch.control.tapToHold) {
+            if (cancelled) input.releaseLatch(touch.control.button, source = touch, cancelled = true)
+            return null
+        }
         if (touch.rolling) {
             input.releaseButton(touch, cancelled)
             touch.chordSource?.let { input.releaseButton(it, cancelled) }
@@ -478,6 +521,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         input.frame {
             while (touches.isNotEmpty()) cancelPointer(touches.keys.first())
             macros.cancelAll()
+            input.clearLatches()
         }
     }
 

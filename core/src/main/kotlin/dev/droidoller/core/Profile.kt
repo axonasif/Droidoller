@@ -51,9 +51,13 @@ data class Control(
     val pressure: Boolean = false,
     val macro: ButtonMacro? = null,
     val haptic: HapticStyle = HapticStyle.AUTO,
+    val tapToHold: Boolean = false,
 ) {
     init {
         require(macro == null || kind == ControlKind.BUTTON) { "Only touch buttons can run a macro." }
+        require(!tapToHold || (kind == ControlKind.BUTTON && macro == null)) {
+            "Tap to hold requires a regular touch button."
+        }
     }
 
     fun hapticStyle(): HapticStyle = when {

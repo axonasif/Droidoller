@@ -57,7 +57,13 @@ In **Settings → Layout**, **Snap to grid** aligns centers on a square grid. Se
 
 ### Button gestures
 
-Open the layout editor and choose **Settings → Layout → Button gestures**. With **Hold and swipe**, hold a regular button such as **A**, then slide onto **B** or **R** without lifting your thumb. A stays held and the second button follows your thumb. With **Roll between face buttons**, slide from A to B to switch the held button. The space between two close face buttons can press both, and a small drift at the edge keeps a held button steady. Shoulders and macros use a direct press in Roll mode. **Direct press** keeps the initial control held until lift. In every mode, lifting your thumb leaves inputs from other fingers active.
+Open the layout editor and choose **Settings → Layout → Button gestures**. With **Hold and swipe**, hold a regular button such as **A**, then slide onto **B** or **R** without lifting your thumb. A stays held and the second button follows your thumb. With **Roll between face buttons**, slide from A to B to switch which button is held. Place the face buttons close together to get a brief overlap. A wider gap releases both buttons until your thumb reaches the next one. Shoulders, macros and tap-to-hold buttons use a direct press in Roll mode. **Direct press** keeps the initial control held until lift. In every mode, lifting your thumb leaves inputs from other fingers active.
+
+### Tap to hold
+
+Select a touchscreen button in **Edit layout**, then open **Settings → Selected control → Button actions** and turn on **Tap to hold**. For example, map it to **L** to trail an item in Mario Kart while both thumbs handle other controls. Tap it again to release. Its pressed highlight stays lit while the output is held.
+
+You can add a regular **L** elsewhere on the layout. Pressing that duplicate releases the held **L** immediately during play. That touch is used for the release, and the next press works normally. Tap-to-hold buttons only activate on direct touch, and held outputs clear when the app loses focus or gameplay ends.
 
 ### Game rumble
 
