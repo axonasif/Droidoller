@@ -1,6 +1,20 @@
 # Droidoller
 
-Turn your Android phone into a wireless touchscreen gamepad for a computer. Use Bluetooth for ordinary controller input, or Wi-Fi DSU for compatible emulators. Droidoller works offline, requires no account, and stores your layouts on the phone.
+**Droidoller turns your Android phone into a customizable multitouch gamepad with Bluetooth and full-input Wi-Fi DSU.** Steer and accelerate or brake with one analog stick, hold **A** while sliding onto **R**, or build a button sequence that holds its final input until you lift your thumb. Feel game rumble from compatible hosts and tune the touch feedback for individual buttons. Droidoller works offline, requires no account, and stores your layouts on the phone.
+
+## Features
+
+- **A full multitouch gamepad.** Combine both sticks, a diagonal-capable D-pad, face buttons, shoulders, triggers, stick clicks and menu buttons. Map either volume key to a controller button and use it alongside touch input. Brief taps stay visible to the host, and DSU buttons can use touch pressure where supported. [Button mappings](docs/controller.md#button-mappings) · [Volume keys](docs/controller.md#volume-buttons-and-touch-haptics)
+- **Hold, swipe, or roll across buttons.** Hold the first button as you slide onto a second, roll between face buttons with one thumb, or use direct press. Other fingers keep their inputs as you move. [Button gestures](docs/controller.md#button-gestures)
+- **Button macros that can hold their final input.** Put up to eight outputs on a touchscreen button, with adjustable tap length. Tap to play the sequence once, or hold to keep the final output down. For example, tap **R** then hold **A** with one touch. [Button macros](docs/controller.md#button-macros)
+- **Combined analog racing.** Use diagonal movement to steer while applying proportional throttle or brake. In the preset, the upper stick accelerates upward and the lower stick accelerates downward. A deliberate movement switches control to that stick. Lift your thumb and the other stick takes over if it’s still held. [Combined joystick mode](docs/controller.md#combined-joystick-mode)
+- **Independent stick tuning.** Route each touchscreen axis to any logical stick axis. Set X and Y inversion separately, and adjust gain, deadzone, response curve, radius and travel. Choose a fixed or floating center and circular or square movement. [Joystick settings and pickup](docs/controller.md#stick-pickup)
+- **A visual layout editor with a playable preview.** Drag to move controls and pinch to resize them. Snap to an adjustable grid, mirror for left-handed play, and undo or redo edits. Add, duplicate, hide or remove controls, then set their mappings, labels, colors and opacity. Test unsaved changes on the same game-sized canvas. [Layout editing](docs/controller.md#layout-editing)
+- **Four editable presets and portable profiles.** Start with **Standard gamepad**, **Conventional racing**, **Combined racing** or **Tilt steering**. Choose Nintendo, Xbox or custom labels, manage your profile library, and share layouts, mappings and macros as versioned JSON. [Controller profiles](docs/controller.md#controller-profiles)
+- **Tilt steering and native motion.** Map phone tilt to a stick axis over Bluetooth or Wi-Fi, calibrate a comfortable neutral position, and tune range, sensitivity, deadzone, smoothing and inversion. With Wi-Fi DSU, send accelerometer and gyroscope data to compatible emulators alongside tilt steering. [Motion and tilt calibration](docs/controller.md#motion-and-tilt-calibration)
+- **Game rumble and distinct touch haptics.** Compatible Bluetooth hosts and clients using the optional DSU rumble extension can drive the phone’s vibration motor. Choose **Immersive** or **Direct** rumble playback and try different click patterns for individual buttons. Game rumble starts at **100%** and touch haptics at **50%**, with separate controls. [Game rumble](docs/controller.md#game-rumble) · [Touch haptics](docs/controller.md#volume-buttons-and-touch-haptics)
+- **Bluetooth reconnect and local Wi-Fi multiplayer.** Bluetooth HID remembers recent hosts and can reconnect on start or resume. Wi-Fi DSU provides a copyable IP address and port, supports multiple subscribed clients, and offers **60, 100, 125, 200 or 250 Hz** updates. Each phone can be a separate player on the same network. [Bluetooth setup](docs/macos.md#direct-bluetooth-gamepad) · [Wi-Fi DSU setup](docs/dsu.md)
+- **Fullscreen play and live diagnostics.** The landscape controller keeps the screen awake and offers adjustable brightness and press animations. Inspect touchscreen and mapped inputs, motion, stick ownership, rumble reports, DSU packet counts and measured send rate. The Python DSU client can also measure receive timing, jitter and packet gaps. [Diagnostics](docs/dsu.md#diagnostics) · [Python DSU client](docs/dsu.md#dsu-diagnostic-client)
 
 ![Droidoller’s landscape touchscreen gamepad](docs/screenshots/gameplay.png)
 
@@ -44,7 +58,7 @@ Use this when your emulator accepts full DSU controller input, as in Cemu, Dolph
 
 ![Droidoller’s Play screen with connection controls and an interactive profile preview](docs/screenshots/play.png)
 
-Pick a standard, racing, or tilt-steering profile. **Edit layout** lets you move controls, resize them, change mappings, and test changes on the same canvas. Game rumble starts at **100%** and touch haptics at **50%**. Adjust either under **Settings → Feedback**.
+Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it, and use **Settings → Feedback** to adjust game rumble, touch haptics or volume button mappings.
 
 - [Profiles, button gestures, macros, combined racing sticks and tilt calibration](docs/controller.md)
 - [Other connection methods, including the Wi-Fi virtual gamepad bridge and SDL mapping](docs/macos.md#other-macos-methods)
