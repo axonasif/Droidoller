@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
         )
         storage = Storage(this)
-        settings = storage.settings()
+        settings = supportedSettings(storage.settings())
         profiles = storage.profiles()
         selected = storage.selected()
         val inputHandler = Handler(Looper.getMainLooper())
@@ -396,7 +396,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.refreshHosts()
     }
 
-    fun applySettings(next: Settings) {
+    fun applySettings(requested: Settings) {
+        val next = supportedSettings(requested)
         val previous = settings
         if (previous.transport != next.transport) {
             stopServer()
@@ -417,6 +418,10 @@ class MainActivity : ComponentActivity() {
         if (!bluetoothMode && serverWanted && foreground && canUseLan() &&
             (previous.port != next.port || previous.rate != next.rate)) server.start(next.port, next.rate)
     }
+
+    private fun supportedSettings(value: Settings): Settings =
+        if (value.transport == Transport.BLUETOOTH && !bluetoothAvailable) value.copy(transport = Transport.DSU)
+        else value
 
     fun choose(id: String) {
         if (profiles.none { it.id == id }) return

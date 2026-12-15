@@ -10,16 +10,16 @@ data class Settings(
     val port: Int = Dsu.DEFAULT_PORT,
     val rate: Int = 125,
     val haptics: Boolean = true,
-    val hapticStrength: Float = .45f,
+    val hapticStrength: Float = .5f,
     val animations: Boolean = true,
     val brightness: Float = 0f,
     val volumeUp: Button? = null,
     val volumeDown: Button? = null,
     val snapToGrid: Boolean = true,
     val gridDp: Int = 16,
-    val gameRumble: Boolean = false,
-    val rumbleStrength: Float = .65f,
-    val transport: Transport = Transport.DSU,
+    val gameRumble: Boolean = true,
+    val rumbleStrength: Float = 1f,
+    val transport: Transport = Transport.BLUETOOTH,
     val bluetoothRumble: Boolean = true,
     val rumblePlayback: RumblePlayback = RumblePlayback.IMMERSIVE,
     val bluetoothAutoReconnect: Boolean = true,
@@ -58,26 +58,27 @@ object Configuration {
         .put("rumblePlayback", s.rumblePlayback.name).toString()
 
     fun decodeSettings(source: String): Settings {
-        val o = runCatching { document(source) }.getOrElse { return Settings() }
+        val defaults = Settings()
+        val o = runCatching { document(source) }.getOrElse { return defaults }
         return Settings(
             port = o.optInt("port").takeIf { it in 1..65535 } ?: Dsu.DEFAULT_PORT,
             rate = o.optInt("rate").takeIf { it in Dsu.RATES } ?: 125,
-            haptics = o.optBoolean("haptics", true),
-            hapticStrength = o.optDouble("hapticStrength", .45).valid(.05f, 1f, .45f),
+            haptics = o.optBoolean("haptics", defaults.haptics),
+            hapticStrength = o.optDouble("hapticStrength").valid(.05f, 1f, defaults.hapticStrength),
             animations = o.optBoolean("animations", true),
             brightness = o.optDouble("brightness", 0.0).valid(0f, 1f, 0f),
             volumeUp = optionalButton(o.optString("volumeUp")),
             volumeDown = optionalButton(o.optString("volumeDown")),
             snapToGrid = o.optBoolean("snapToGrid", true),
             gridDp = o.optInt("gridDp").takeIf { it in GRID_SPACING } ?: 16,
-            gameRumble = o.optBoolean("gameRumble"),
-            rumbleStrength = o.optDouble("rumbleStrength", .65).valid(.05f, 1f, .65f),
-            transport = Transport.entries.firstOrNull { it.name == o.optString("transport") } ?: Transport.DSU,
-            bluetoothRumble = o.optBoolean("bluetoothRumble", true),
-            bluetoothAutoReconnect = o.optBoolean("bluetoothAutoReconnect", true),
+            gameRumble = o.optBoolean("gameRumble", defaults.gameRumble),
+            rumbleStrength = o.optDouble("rumbleStrength").valid(.05f, 1f, defaults.rumbleStrength),
+            transport = Transport.entries.firstOrNull { it.name == o.optString("transport") } ?: defaults.transport,
+            bluetoothRumble = o.optBoolean("bluetoothRumble", defaults.bluetoothRumble),
+            bluetoothAutoReconnect = o.optBoolean("bluetoothAutoReconnect", defaults.bluetoothAutoReconnect),
             // The old default was written to settings even when the user never chose it.
             rumblePlayback = RumblePlayback.entries.firstOrNull { it.name == o.optString("rumblePlayback") }
-                ?: RumblePlayback.IMMERSIVE,
+                ?: defaults.rumblePlayback,
         )
     }
 

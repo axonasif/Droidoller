@@ -67,7 +67,7 @@ internal fun SettingsScreen(
                         SettingsSection.CONTROLLER -> ControllerSettings(activity, wide)
                         SettingsSection.FEEDBACK -> FeedbackSettings(activity, wide)
                         SettingsSection.ABOUT -> SettingsColumns(wide, leading = {
-                            PanelGroup("${stringResource(R.string.app_name)} 1.4.4") {
+                            PanelGroup("${stringResource(R.string.app_name)} 1.4.5") {
                                 Hint("An open-source Android touchscreen controller for full-input DSU emulators.")
                                 Hint("Android 8.0 and later · DSU protocol 1001 · MIT License")
                                 Hint("Runs on your local network. DSU packets are unauthenticated and unencrypted.")

@@ -167,9 +167,20 @@ class ConfigurationTest {
         assertEquals(RumblePlayback.IMMERSIVE, Configuration.decodeSettings("{}").rumblePlayback)
     }
 
-    @Test fun addsBluetoothAsAnIndependentOptInTransport() {
-        val settings = Settings(transport = Transport.BLUETOOTH, bluetoothRumble = false, gameRumble = true, bluetoothAutoReconnect = false)
+    @Test fun defaultsToBluetoothAndEnablesBothKindsOfFeedback() {
+        val defaults = Configuration.decodeSettings("{}")
+        assertEquals(Transport.BLUETOOTH, defaults.transport)
+        assertTrue(defaults.haptics)
+        assertTrue(defaults.bluetoothRumble)
+        assertTrue(defaults.gameRumble)
+        assertEquals(.5f, defaults.hapticStrength, 0f)
+        assertEquals(1f, defaults.rumbleStrength, 0f)
+    }
+
+    @Test fun preservesSavedTransportAndFeedbackPreferences() {
+        val settings = Settings(transport = Transport.DSU, haptics = false, bluetoothRumble = false,
+            gameRumble = false, hapticStrength = .25f, rumbleStrength = .4f, bluetoothAutoReconnect = false)
         assertEquals(settings, Configuration.decodeSettings(Configuration.encodeSettings(settings)))
-        assertEquals(Settings(gameRumble = true), Configuration.decodeSettings("""{"gameRumble":true}"""))
+        assertEquals(Settings(gameRumble = false), Configuration.decodeSettings("""{"gameRumble":false}"""))
     }
 }

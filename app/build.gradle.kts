@@ -13,8 +13,8 @@ android {
         applicationId = "dev.droidoller"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.4.4"
+        versionCode = 16
+        versionName = "1.4.5"
     }
     buildFeatures { compose = true }
     buildTypes {
