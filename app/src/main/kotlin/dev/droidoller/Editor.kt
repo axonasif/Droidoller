@@ -257,39 +257,6 @@ internal fun Editor(activity: MainActivity) {
                                         })
                                 }
                             } else {
-                                PanelGroup("Buttons and sticks") {
-                                    val gesture = when {
-                                        current.swipeButtons -> ButtonGesture.SWIPE
-                                        current.rollButtons -> ButtonGesture.ROLL
-                                        else -> ButtonGesture.DIRECT
-                                    }
-                                    Choice("Button gestures", gesture, ButtonGesture.entries, { it.label }) {
-                                        history.edit(history.current.copy(swipeButtons = it == ButtonGesture.SWIPE,
-                                            rollButtons = it == ButtonGesture.ROLL))
-                                    }
-                                    if (gesture == ButtonGesture.SWIPE) {
-                                        Hint("Hold one regular button and slide onto another to press both.")
-                                    } else if (gesture == ButtonGesture.ROLL) {
-                                        Hint("Slide between nearby A, B, X or Y buttons to switch presses. Their edges can press both briefly.")
-                                    }
-                                    Choice("Button labels", current.labels, Labels.entries, { it.display() }) {
-                                        history.edit(history.current.copy(labels = it))
-                                    }
-                                    Toggle("Show control guide on first play", current.showGuideOnFirstPlay) {
-                                        history.edit(history.current.copy(showGuideOnFirstPlay = it))
-                                    }
-                                    Toggle("Combined sticks", current.combined) {
-                                        history.edit(history.current.copy(combined = it))
-                                    }
-                                    if (current.combined) {
-                                        Choice("Combined X", current.combinedX, Axis.entries, ::axisName) {
-                                            history.edit(history.current.copy(combinedX = it))
-                                        }
-                                        Choice("Combined Y", current.combinedY, Axis.entries, ::axisName) {
-                                            history.edit(history.current.copy(combinedY = it))
-                                        }
-                                    }
-                                }
                                 PanelGroup("Layout tools") {
                                     Toggle("Snap to grid", activity.settings.snapToGrid) {
                                         activity.applySettings(activity.settings.copy(snapToGrid = it))
@@ -328,6 +295,39 @@ internal fun Editor(activity: MainActivity) {
                                             inspectorOpen = false
                                             reset = true
                                         }) { Text("Reset") }
+                                    }
+                                }
+                                PanelGroup("Buttons and sticks") {
+                                    val gesture = when {
+                                        current.swipeButtons -> ButtonGesture.SWIPE
+                                        current.rollButtons -> ButtonGesture.ROLL
+                                        else -> ButtonGesture.DIRECT
+                                    }
+                                    Choice("Button gestures", gesture, ButtonGesture.entries, { it.label }) {
+                                        history.edit(history.current.copy(swipeButtons = it == ButtonGesture.SWIPE,
+                                            rollButtons = it == ButtonGesture.ROLL))
+                                    }
+                                    if (gesture == ButtonGesture.SWIPE) {
+                                        Hint("Hold one regular button and slide onto another to press both.")
+                                    } else if (gesture == ButtonGesture.ROLL) {
+                                        Hint("Slide between nearby A, B, X or Y buttons to switch presses. Their edges can press both briefly.")
+                                    }
+                                    Choice("Button labels", current.labels, Labels.entries, { it.display() }) {
+                                        history.edit(history.current.copy(labels = it))
+                                    }
+                                    Toggle("Show control guide on first play", current.showGuideOnFirstPlay) {
+                                        history.edit(history.current.copy(showGuideOnFirstPlay = it))
+                                    }
+                                    Toggle("Combined sticks", current.combined) {
+                                        history.edit(history.current.copy(combined = it))
+                                    }
+                                    if (current.combined) {
+                                        Choice("Combined X", current.combinedX, Axis.entries, ::axisName) {
+                                            history.edit(history.current.copy(combinedX = it))
+                                        }
+                                        Choice("Combined Y", current.combinedY, Axis.entries, ::axisName) {
+                                            history.edit(history.current.copy(combinedY = it))
+                                        }
                                     }
                                 }
                             }
