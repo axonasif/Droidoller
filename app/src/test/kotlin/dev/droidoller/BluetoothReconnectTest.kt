@@ -25,6 +25,16 @@ class BluetoothReconnectTest {
         assertEquals(second, reconnect.target(listOf(second)))
     }
 
+    @Test fun manualDisconnectSuppressesAutomaticReconnectUntilNextSession() {
+        val reconnect = BluetoothReconnect(listOf(first, second)) {}
+        reconnect.skipForSession()
+        assertNull(reconnect.target(listOf(first, second)))
+        reconnect.connected(second)
+        assertNull(reconnect.target(listOf(first, second)))
+        reconnect.begin()
+        assertEquals(second, reconnect.target(listOf(first, second)))
+    }
+
     @Test fun savesOnlyUniqueSuccessfulHostsInMostRecentOrder() {
         var saved = emptyList<String>()
         val reconnect = BluetoothReconnect(listOf("invalid", first, first)) { saved = it }

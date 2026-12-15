@@ -36,6 +36,33 @@ class BluetoothDiagnosticsTest {
         assertNull(BluetoothStatus(BluetoothState.CONNECTED).retainingRetryErrorFrom(hostRetry).error)
     }
 
+    @Test fun restartAdviceAppearsForAnUnconfirmedRegistrationAfterRetries() {
+        val timeout = HidStartupFailure.REGISTRATION_TIMEOUT
+        assertEquals("Android did not confirm Bluetooth gamepad registration.", timeout.message)
+        assertTrue(timeout.terminalMessage.endsWith("Restart your phone, then try Bluetooth again."))
+        assertEquals(HidStartupFailure.PERMISSION.message, HidStartupFailure.PERMISSION.terminalMessage)
+        assertEquals(HidStartupFailure.REGISTRATION_REJECTED.message, HidStartupFailure.REGISTRATION_REJECTED.terminalMessage)
+    }
+
+    @Test fun hostManagementStaysAvailableDuringReconnectAndWhileConnected() {
+        val mac = BluetoothHost("00:00:00:00:00:01", "Mac")
+        val anotherHost = BluetoothHost("00:00:00:00:00:02", "Laptop")
+        val ready = BluetoothStatus(BluetoothState.READY).withHosts(listOf(mac, anotherHost), listOf(mac.address))
+        val connecting = ready.copy(state = BluetoothState.CONNECTING, host = mac.name)
+        assertTrue(connecting.canManageHosts)
+        assertEquals(ready.paired, connecting.paired)
+        assertEquals(listOf(mac), connecting.recent)
+
+        val connected = connecting.copy(state = BluetoothState.CONNECTED)
+            .withHosts(listOf(mac, anotherHost), listOf(anotherHost.address, "unpaired", mac.address))
+        assertTrue(connected.canManageHosts)
+        assertEquals(listOf(anotherHost, mac), connected.recent)
+        assertEquals(BluetoothState.CONNECTED, connected.state)
+        assertEquals(mac.name, connected.host)
+        assertFalse(BluetoothStatus(BluetoothState.STARTING).canManageHosts)
+        assertFalse(BluetoothStatus(BluetoothState.ERROR).canManageHosts)
+    }
+
     @Test fun journalKeepsTheNewestEventsAcrossRelaunchAndMirrorsOneLinePerEvent() {
         var saved = ""
         var mirrored = ""

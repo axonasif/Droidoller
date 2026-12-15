@@ -460,7 +460,7 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun makeBluetoothDiscoverable() {
-        if (bluetoothStatus.state != BluetoothState.READY || !canUseBluetooth()) return
+        if (!bluetoothStatus.canManageHosts || !canUseBluetooth()) return
         val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
             .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
         try {
@@ -474,6 +474,10 @@ class MainActivity : ComponentActivity() {
 
     internal fun connectBluetooth(host: BluetoothHost) {
         if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.connect(host.address)
+    }
+
+    internal fun disconnectBluetoothHost() {
+        if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.disconnectHost()
     }
 
     internal fun refreshBluetoothHosts() {

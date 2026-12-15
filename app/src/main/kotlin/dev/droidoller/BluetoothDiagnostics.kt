@@ -38,7 +38,10 @@ internal enum class HidStartupFailure(val message: String, val retryable: Boolea
     REGISTRATION_TIMEOUT("Android did not confirm Bluetooth gamepad registration."),
     REGISTRATION_LOST("Android stopped Bluetooth gamepad mode."),
     SERVICE_LOST("Android disconnected the Bluetooth HID service."),
-    PERMISSION("Allow Nearby devices to use Bluetooth gamepad mode.", retryable = false),
+    PERMISSION("Allow Nearby devices to use Bluetooth gamepad mode.", retryable = false);
+
+    val terminalMessage: String
+        get() = if (this == REGISTRATION_TIMEOUT) "$message Restart your phone, then try Bluetooth again." else message
 }
 
 /** The initial attempt and one automatic retry share a budget. A manual retry or a new foreground session resets it. */

@@ -298,32 +298,32 @@ internal fun BluetoothConnection(activity: MainActivity) {
         Toggle("Automatically reconnect", activity.settings.bluetoothAutoReconnect) {
             activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = it))
         }
-        when (status.state) {
-            BluetoothState.OFF, BluetoothState.ERROR -> {
-                FlowRow {
-                    TextButton(onClick = activity::startBluetooth) {
-                        Text(if (status.state == BluetoothState.ERROR) "Retry Bluetooth" else "Start Bluetooth")
-                    }
-                    if (status.state == BluetoothState.ERROR) {
-                        TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("View diagnostics") }
-                        TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Bluetooth settings") }
-                    }
+        if (status.canManageHosts) {
+            val canConnect = status.state == BluetoothState.READY
+            FlowRow {
+                TextButton(onClick = activity::makeBluetoothDiscoverable) { Text("Make discoverable") }
+                TextButton(onClick = activity::refreshBluetoothHosts) { Text("Refresh") }
+                if (status.state == BluetoothState.CONNECTED) {
+                    TextButton(onClick = activity::disconnectBluetoothHost) { Text("Disconnect host") }
                 }
             }
-            BluetoothState.READY -> {
-                FlowRow {
-                    TextButton(onClick = activity::makeBluetoothDiscoverable) { Text("Make discoverable") }
-                    TextButton(onClick = activity::refreshBluetoothHosts) { Text("Refresh") }
-                }
-                if (status.recent.isNotEmpty()) {
-                    SectionTitle("Recent hosts")
-                    BluetoothHostRows(status.recent, activity::connectBluetooth)
-                }
-                SectionTitle("All paired devices")
-                if (status.paired.isEmpty()) Hint("Make this phone discoverable, then pair it from your host’s Bluetooth settings.")
-                else BluetoothHostRows(status.paired, activity::connectBluetooth)
+            if (status.recent.isNotEmpty()) {
+                SectionTitle("Recent hosts")
+                BluetoothHostRows(status.recent, canConnect, activity::connectBluetooth)
             }
-            else -> Unit
+            SectionTitle("All paired devices")
+            if (status.paired.isEmpty()) Hint("Make this phone discoverable, then pair it from your host’s Bluetooth settings.")
+            else BluetoothHostRows(status.paired, canConnect, activity::connectBluetooth)
+        } else if (status.state == BluetoothState.OFF || status.state == BluetoothState.ERROR) {
+            FlowRow {
+                TextButton(onClick = activity::startBluetooth) {
+                    Text(if (status.state == BluetoothState.ERROR) "Retry Bluetooth" else "Start Bluetooth")
+                }
+                if (status.state == BluetoothState.ERROR) {
+                    TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("View diagnostics") }
+                    TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Bluetooth settings") }
+                }
+            }
         }
         if (status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
             TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
@@ -332,8 +332,8 @@ internal fun BluetoothConnection(activity: MainActivity) {
 }
 
 @Composable
-private fun BluetoothHostRows(hosts: List<BluetoothHost>, connect: (BluetoothHost) -> Unit) {
-    for (host in hosts) TextButton(onClick = { connect(host) }) {
+private fun BluetoothHostRows(hosts: List<BluetoothHost>, canConnect: Boolean, connect: (BluetoothHost) -> Unit) {
+    for (host in hosts) TextButton(onClick = { connect(host) }, enabled = canConnect) {
         Text("Connect to ${host.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

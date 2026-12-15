@@ -65,7 +65,11 @@ The command reports whether SDL sees the phone and whether it advertises rumble.
 
 ## If something is missing
 
-If Bluetooth stops during startup, keep Droidoller in the foreground while it makes one automatic retry. The latest error stays visible until registration succeeds or you stop Bluetooth. **Retry Bluetooth** starts a fresh registration. If Android keeps rejecting or failing to confirm it, use **Bluetooth settings** to turn the radio off, wait for it to switch off, then turn it on again. If another app is acting as a Bluetooth controller, stop that app before retrying. Pairing on the Mac comes after Droidoller shows **Ready to pair**.
+If Bluetooth stops during startup, keep Droidoller in the foreground while it makes one automatic retry. The latest error stays visible until registration succeeds or you stop Bluetooth. If Android still fails to confirm registration, restart your phone and try Bluetooth again. **Retry Bluetooth** starts a fresh registration.
+
+On phones that keep Bluetooth LE running with the radio toggle off, temporarily disabling **Bluetooth scanning** in Android’s location settings can let Bluetooth shut down fully before you turn it back on. If another app is acting as a Bluetooth controller, stop that app before retrying. Pairing on the Mac comes after Droidoller shows **Ready to pair**.
+
+Recent hosts, paired devices, and pairing controls stay visible during automatic reconnect and while connected. Use **Disconnect host** to choose a different paired device while keeping Bluetooth gamepad mode available.
 
 For a recurring startup issue, open **Diagnostics → Bluetooth event log** below **Bluetooth HID** and choose **Copy log** or **Export .txt**. The report includes timestamped radio changes, startup attempts, Android’s registration response and callback, cleanup results and host connection states. Droidoller saves the most recent 120 events locally as they happen, and the log panel updates only while Diagnostics is open. Exports include the phone model and Android version. Host names, Bluetooth addresses and controller input are excluded.
 

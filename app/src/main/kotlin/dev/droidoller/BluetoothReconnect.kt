@@ -9,6 +9,8 @@ internal class BluetoothReconnect(saved: List<String>, private val save: (List<S
 
     fun begin() { attempted = false }
 
+    fun skipForSession() { attempted = true }
+
     fun connected(address: String) {
         val next = (listOf(address) + recent.filterNot { it == address }).take(MAX_HOSTS)
         if (next == recent) return
