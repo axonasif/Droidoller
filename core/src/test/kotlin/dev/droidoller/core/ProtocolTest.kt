@@ -270,6 +270,31 @@ class ProtocolTest {
         }
     }
 
+    @Test fun touchTimingIsRecordedOnlyWhenAnInputPacketIsSentToASubscriber() {
+        val port = DatagramSocket(0).use { it.localPort }
+        val input = InputState(Presets.profiles.first())
+        val timing = InputHandoff { 107L }
+        input.frame(100) { input.button("touch", Button.EAST) }
+        DsuServer(identity, { input.snapshot }, handoff = timing).use { server ->
+            server.start(port)
+            waitFor { server.stats.state == ServerState.RUNNING }
+            DatagramSocket().use { client ->
+                client.soTimeout = 1_000
+                fun send(bytes: ByteArray) {
+                    client.send(DatagramPacket(bytes, bytes.size, InetAddress.getLoopbackAddress(), port))
+                }
+                send(version)
+                assertArrayEquals(versionResponse, receive(client))
+                assertNull(timing.latestMillis())
+                send(slot)
+                val packet = receive(client)
+                assertEquals(Dsu.PAD_SIZE, packet.size)
+                assertEquals(0x20, packet[37].toInt())
+                waitFor { timing.latestMillis() == 7L }
+            }
+        }
+    }
+
     private fun packetNumber(packet: ByteArray) =
         ByteBuffer.wrap(packet).order(ByteOrder.LITTLE_ENDIAN).getInt(32)
 

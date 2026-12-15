@@ -47,6 +47,12 @@ Open **Edit layout** from Play or Profiles. Drag controls directly on the full-s
 
 Switch between **Edit** and **Test** on the same canvas to try unsaved changes at gameplay size. The preview on the Play screen is also interactive and scales the gameplay proportions to fit its panel. Both previews show local input. Gameplay uses the saved layout.
 
+### First-play control guide
+
+Select any control and enter optional text in **Settings → Selected control → What this control does**. For example, leave the visible label as **L** and write “Trail a shell behind the kart for defense.” Guides highlight one annotated control at a time on the actual layout. Touch input pauses while the guide is open.
+
+Profiles with descriptions open the guide the first time you play them. Choose **Done** or **Skip** to dismiss it. Open **Guide** in the gameplay header to see it again. You can turn off **Show control guide on first play** under the editor’s **Settings → Layout**. Descriptions are included in profile exports, and an imported profile starts with its own guide history.
+
 ### Stick pickup
 
 A fixed stick accepts a touch just outside its ring and responds from its drawn center as soon as your thumb lands. Enable **Floating origin** in the selected stick’s settings to start from a neutral position wherever your thumb lands nearby. The floating area extends up to 2.5 stick radii. Direct touches on adjacent buttons and the D-pad still work. Once your thumb grabs a stick, it keeps it until lift, even if it travels across another control. **Movement range** adjusts how far you move your thumb to reach full input.
@@ -78,6 +84,24 @@ Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** befor
 Use **Settings → Feedback → Volume button mappings** to assign either physical key during gameplay. Droidoller sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
 
 The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Feedback → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
+
+### Stick feedback
+
+Open **Settings → Feedback → Stick feedback** to choose a soft click, mechanical click or firm bump and tune its intensity separately from button haptics. Try the test buttons there, then use the sticks in the editor’s **Test** mode or in gameplay.
+
+- **Floating pickup** taps when a floating stick captures your thumb.
+- **Return to center** clicks once after moving clearly away and coming back into the deadzone.
+- **Full analog output** bumps at the edge of the mapped range, then re-arms after you back off.
+- **Straight steering in combined mode** ticks when the active stick centers its horizontal axis while you keep applying throttle or brake.
+- **Visual center flash** briefly lights the stick’s center and also works with vibration disabled.
+
+Touch haptics must be on for the motor cues. During active game rumble, the phone motor gives priority to the game. The visual center flash still works.
+
+### Gameplay header and input timing
+
+Tap the profile name to switch profiles without leaving gameplay. **Edit** opens the current layout and returns to gameplay when you save or back out. **Guide** is available when the profile has descriptions.
+
+Enable **Show touch-to-send timing** in **Settings → Network** for an optional header readout. It refreshes once per second. The measurement runs from the Android touch timestamp to the UDP socket accepting the first packet or Android accepting a Bluetooth HID input report. This measures time on the phone. Network transit, emulator processing and display latency are outside the measurement. A dash means there’s no recent successful sample.
 
 ### Button macros
 

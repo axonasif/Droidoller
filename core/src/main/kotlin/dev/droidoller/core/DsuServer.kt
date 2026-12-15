@@ -93,6 +93,7 @@ class DsuServer(
     private val input: () -> PadState,
     private val battery: () -> Int = { 0 },
     private val leaseNanos: Long = TimeUnit.SECONDS.toNanos(5),
+    private val handoff: InputHandoff? = null,
 ) : Closeable {
     private class Session(val port: Int, val rate: Int) {
         @Volatile var selector: Selector? = null
@@ -211,7 +212,10 @@ class DsuServer(
             val packet = codec.pad(state, battery(), packetNumber++)
             for (endpoint in clients.entries.keys) {
                 packet.position(0)
-                if (send(packet, endpoint)) any = true
+                if (send(packet, endpoint)) {
+                    if (!any && state.touchEventMillis >= 0) handoff?.sent(state)
+                    any = true
+                }
             }
             return any
         }

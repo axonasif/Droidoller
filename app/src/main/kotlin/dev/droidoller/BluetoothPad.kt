@@ -12,6 +12,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
+import dev.droidoller.core.InputHandoff
 import dev.droidoller.core.PadState
 import dev.droidoller.core.RumbleInput
 import dev.droidoller.core.RumblePlayback
@@ -39,6 +40,7 @@ internal class BluetoothPad(
     private val battery: () -> Int,
     recentHosts: List<String>,
     saveRecent: (List<String>) -> Unit,
+    private val handoff: InputHandoff,
     private val statusChanged: (BluetoothStatus) -> Unit,
 ) {
     private val app = context.applicationContext
@@ -338,8 +340,9 @@ internal class BluetoothPad(
             val peer = device ?: return
             if (!reportProtocol) return
             val id = codec.inputId
-            val report = codec.input(id, padState(), battery(), SystemClock.uptimeMillis()) ?: return
-            hid?.sendReport(peer, id, report)
+            val state = padState()
+            val report = codec.input(id, state, battery(), SystemClock.uptimeMillis()) ?: return
+            if (hid?.sendReport(peer, id, report) == true && state.touchEventMillis >= 0) handoff.sent(state)
         }
 
         override fun onGetReport(peer: BluetoothDevice, type: Byte, id: Byte, size: Int) = current {

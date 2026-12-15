@@ -31,6 +31,9 @@ import dev.droidoller.core.RumblePlayback
 import dev.droidoller.core.ServerState
 import dev.droidoller.core.ServerStats
 import dev.droidoller.core.Settings
+import dev.droidoller.core.StickCue
+import dev.droidoller.core.StickFeedbackSettings
+import dev.droidoller.core.StickFeel
 import dev.droidoller.core.Vec
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -113,11 +116,20 @@ private fun SettingsColumns(
 private fun NetworkSettings(activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean) {
     TransportPicker(activity)
     Spacer(Modifier.height(8.dp))
+    val settings = activity.settings
+    PanelGroup("Gameplay timing") {
+        Toggle("Show touch-to-send timing", settings.showInputTiming) {
+            activity.applySettings(settings.copy(showInputTiming = it))
+        }
+        if (settings.showInputTiming) {
+            Hint("Updates once a second. Measures the phone’s input-to-send time before the game receives it.")
+        }
+    }
+    Spacer(Modifier.height(8.dp))
     if (activity.bluetoothMode) {
         BluetoothConnection(activity)
         return
     }
-    val settings = activity.settings
     var port by remember(settings.port) { mutableStateOf(settings.port.toString()) }
     val portNumber = port.toIntOrNull()
     SettingsColumns(wide, leading = {
@@ -218,6 +230,27 @@ private fun FeedbackSettings(activity: MainActivity, wide: Boolean) {
             Hint("Volume mappings apply only while playing.")
         }
     }, trailing = {
+        PanelGroup("Stick feedback") {
+            val feedback = settings.stickFeedback
+            fun set(value: StickFeedbackSettings) = activity.applySettings(settings.copy(stickFeedback = value))
+            Toggle("Stick haptics", feedback.enabled) { set(feedback.copy(enabled = it)) }
+            if (feedback.enabled) {
+                if (!settings.haptics) Hint("Turn on Touch haptics to feel the stick cues.")
+                Choice("Stick feel", feedback.feel, StickFeel.entries, { it.label }) { set(feedback.copy(feel = it)) }
+                Meter("Stick intensity", feedback.strength, .05f..1f, percent(feedback.strength),
+                    { set(feedback.copy(strength = it)) })
+                Toggle("Floating pickup", feedback.pickup) { set(feedback.copy(pickup = it)) }
+                Toggle("Return to center", feedback.center) { set(feedback.copy(center = it)) }
+                Toggle("Full analog output", feedback.edge) { set(feedback.copy(edge = it)) }
+                Toggle("Straight steering in combined mode", feedback.straight) { set(feedback.copy(straight = it)) }
+                if (activity.canVibrate && settings.haptics) FlowRow {
+                    for (cue in StickCue.entries) {
+                        TextButton(onClick = { activity.stickHaptic(cue, preview = true) }) { Text("Test ${cue.label.lowercase()}") }
+                    }
+                }
+            }
+            Toggle("Visual center flash", feedback.visualCenter) { set(feedback.copy(visualCenter = it)) }
+        }
         PanelGroup("Haptics and appearance") {
             Toggle("Touch haptics", settings.haptics) { activity.applySettings(settings.copy(haptics = it)) }
             if (settings.haptics) {

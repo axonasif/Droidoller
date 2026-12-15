@@ -52,6 +52,7 @@ data class Control(
     val macro: ButtonMacro? = null,
     val haptic: HapticStyle = HapticStyle.AUTO,
     val tapToHold: Boolean = false,
+    val description: String = "",
 ) {
     init {
         require(macro == null || kind == ControlKind.BUTTON) { "Only touch buttons can run a macro." }
@@ -80,6 +81,7 @@ data class Profile(
     val motion: MotionConfig = MotionConfig(),
     val swipeButtons: Boolean = false,
     val rollButtons: Boolean = false,
+    val showGuideOnFirstPlay: Boolean = true,
 )
 
 object Presets {

@@ -23,6 +23,8 @@ data class Settings(
     val bluetoothRumble: Boolean = true,
     val rumblePlayback: RumblePlayback = RumblePlayback.IMMERSIVE,
     val bluetoothAutoReconnect: Boolean = true,
+    val showInputTiming: Boolean = false,
+    val stickFeedback: StickFeedbackSettings = StickFeedbackSettings(),
 )
 
 object Configuration {
@@ -30,6 +32,7 @@ object Configuration {
     const val MAX_BYTES = 256 * 1024
     const val MAX_PROFILES = 32
     const val MAX_CONTROLS = 48
+    const val MAX_CONTROL_DESCRIPTION = 160
     val GRID_SPACING = listOf(8, 12, 16, 24, 32)
 
     fun export(profile: Profile) = encode(profile).toString(2)
@@ -55,11 +58,19 @@ object Configuration {
         .put("gameRumble", s.gameRumble).put("rumbleStrength", s.rumbleStrength.toDouble())
         .put("transport", s.transport.name).put("bluetoothRumble", s.bluetoothRumble)
         .put("bluetoothAutoReconnect", s.bluetoothAutoReconnect)
+        .put("showInputTiming", s.showInputTiming)
+        .put("stickFeedback", with(s.stickFeedback) {
+            JSONObject().put("enabled", enabled).put("strength", strength.toDouble()).put("feel", feel.name)
+                .put("pickup", pickup).put("center", center).put("edge", edge)
+                .put("straight", straight).put("visualCenter", visualCenter)
+        })
         .put("rumblePlayback", s.rumblePlayback.name).toString()
 
     fun decodeSettings(source: String): Settings {
         val defaults = Settings()
         val o = runCatching { document(source) }.getOrElse { return defaults }
+        val stickFeedback = o.optJSONObject("stickFeedback") ?: JSONObject()
+        val stickDefaults = defaults.stickFeedback
         return Settings(
             port = o.optInt("port").takeIf { it in 1..65535 } ?: Dsu.DEFAULT_PORT,
             rate = o.optInt("rate").takeIf { it in Dsu.RATES } ?: 125,
@@ -76,6 +87,17 @@ object Configuration {
             transport = Transport.entries.firstOrNull { it.name == o.optString("transport") } ?: defaults.transport,
             bluetoothRumble = o.optBoolean("bluetoothRumble", defaults.bluetoothRumble),
             bluetoothAutoReconnect = o.optBoolean("bluetoothAutoReconnect", defaults.bluetoothAutoReconnect),
+            showInputTiming = o.optBoolean("showInputTiming"),
+            stickFeedback = StickFeedbackSettings(
+                enabled = stickFeedback.optBoolean("enabled", stickDefaults.enabled),
+                strength = stickFeedback.optDouble("strength").valid(.05f, 1f, stickDefaults.strength),
+                feel = StickFeel.entries.firstOrNull { it.name == stickFeedback.optString("feel") } ?: stickDefaults.feel,
+                pickup = stickFeedback.optBoolean("pickup", stickDefaults.pickup),
+                center = stickFeedback.optBoolean("center", stickDefaults.center),
+                edge = stickFeedback.optBoolean("edge", stickDefaults.edge),
+                straight = stickFeedback.optBoolean("straight", stickDefaults.straight),
+                visualCenter = stickFeedback.optBoolean("visualCenter", stickDefaults.visualCenter),
+            ),
             // The old default was written to settings even when the user never chose it.
             rumblePlayback = RumblePlayback.entries.firstOrNull { it.name == o.optString("rumblePlayback") }
                 ?: defaults.rumblePlayback,
@@ -116,6 +138,7 @@ object Configuration {
         .put("schema", SCHEMA).put("id", p.id).put("name", p.name).put("preset", p.preset)
         .put("labels", p.labels.name).put("combined", p.combined).put("swipeButtons", p.swipeButtons)
         .put("rollButtons", p.rollButtons)
+        .put("showGuideOnFirstPlay", p.showGuideOnFirstPlay)
         .put("combinedX", p.combinedX.name).put("combinedY", p.combinedY.name)
         .put("motion", with(p.motion) {
             JSONObject().put("mode", mode.name).put("axis", axis.name).put("degrees", degrees.toDouble())
@@ -134,6 +157,7 @@ object Configuration {
                 }).also { encoded ->
                     if (c.haptic != HapticStyle.AUTO) encoded.put("haptic", c.haptic.name)
                     if (c.tapToHold) encoded.put("tapToHold", true)
+                    if (c.description.isNotBlank()) encoded.put("description", c.description)
                     c.macro?.let { macro ->
                         encoded.put("macro", JSONObject().put("tapMillis", macro.tapMillis)
                             .put("followUps", JSONArray(macro.followUps.map { it.name })))
@@ -165,6 +189,7 @@ object Configuration {
                 c.optBoolean("hidden"), c.optBoolean("pressure"),
                 macro = readMacro(c), haptic = c.choice("haptic", HapticStyle.AUTO),
                 tapToHold = c.optBoolean("tapToHold"),
+                description = c.safeString("description", MAX_CONTROL_DESCRIPTION, ""),
             )
         }
         require(controls.map { it.id }.toSet().size == controls.size) { "Control IDs must be unique." }
@@ -179,6 +204,7 @@ object Configuration {
                 motion.optBoolean("inverted")),
             swipeButtons = o.optBoolean("swipeButtons"),
             rollButtons = o.optBoolean("rollButtons") && !o.optBoolean("swipeButtons"),
+            showGuideOnFirstPlay = o.optBoolean("showGuideOnFirstPlay", true),
         )
     }
 

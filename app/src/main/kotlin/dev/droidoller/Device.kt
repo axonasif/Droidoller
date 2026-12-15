@@ -36,6 +36,12 @@ class Storage(context: Context) {
     fun selected(): String = prefs.getString("selected", "standard") ?: "standard"
     fun settings(): Settings = Configuration.decodeSettings(prefs.getString("settings", "{}") ?: "{}")
 
+    internal fun hasSeenGuide(id: String): Boolean = prefs.getBoolean("guide.$id", false)
+
+    internal fun markGuideSeen(id: String) = prefs.edit { putBoolean("guide.$id", true) }
+
+    internal fun forgetGuide(id: String) = prefs.edit { remove("guide.$id") }
+
     internal fun bluetoothHistory(): List<String> = prefs.getString("bluetoothHistory", null)?.split(',').orEmpty()
 
     internal fun saveBluetoothHistory(addresses: List<String>) {

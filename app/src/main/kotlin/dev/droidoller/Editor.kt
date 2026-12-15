@@ -152,6 +152,7 @@ internal fun Editor(activity: MainActivity) {
     val backLabel = when (returnScreen) {
         Screen.PROFILES -> "Profiles"
         Screen.SETTINGS -> "Settings"
+        Screen.GAME -> "Game"
         else -> "Play"
     }
     val close = {
@@ -273,6 +274,9 @@ internal fun Editor(activity: MainActivity) {
                                     Choice("Button labels", current.labels, Labels.entries, { it.display() }) {
                                         history.edit(history.current.copy(labels = it))
                                     }
+                                    Toggle("Show control guide on first play", current.showGuideOnFirstPlay) {
+                                        history.edit(history.current.copy(showGuideOnFirstPlay = it))
+                                    }
                                     Toggle("Combined sticks", current.combined) {
                                         history.edit(history.current.copy(combined = it))
                                     }
@@ -346,6 +350,14 @@ private fun ControlInspector(
         OutlinedTextField(c.label, { value ->
             if (value.length <= 24 && value.none { it.isISOControl() }) update(c.copy(label = value), true)
         }, Modifier.fillMaxWidth(), label = { Text("Custom label") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { finish() }))
+        OutlinedTextField(c.description, { value ->
+            if (value.length <= Configuration.MAX_CONTROL_DESCRIPTION && value.none { it.isISOControl() }) {
+                update(c.copy(description = value), true)
+            }
+        }, Modifier.fillMaxWidth(), label = { Text("What this control does") }, singleLine = true,
+            supportingText = { Text("Optional text for the profile guide") },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { finish() }))
         Meter("Radius", c.size, .035f.. .28f, percent(c.size),

@@ -20,6 +20,8 @@ import dev.droidoller.core.ControlKind
 import dev.droidoller.core.InputState
 import dev.droidoller.core.PointerRouter
 import dev.droidoller.core.Profile
+import dev.droidoller.core.StickCue
+import dev.droidoller.core.StickFeedbackSettings
 import dev.droidoller.core.Vec
 import dev.droidoller.core.bounds
 import dev.droidoller.core.wideButton
@@ -53,10 +55,15 @@ class PadSurface(context: Context) : View(context) {
             }
             field = value
             pressVisuals.clear()
+            centerFlashId = null
             exclusions()
             invalidate()
         }
     var selected: String? = null
+    var guideHighlight: String? = null
+    var measureInput = false
+    var stickFeedback: StickFeedbackSettings? = null
+    var onStickCue: (StickCue) -> Unit = {}
     var gridDp = 0
     var gridHaptics = false
     var animate = true
@@ -87,6 +94,8 @@ class PadSurface(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var frameNeeded = false
+    private var centerFlashId: String? = null
+    private var centerFlashUntil = 0L
 
     private data class PressVisual(var active: Boolean, var since: Long)
 
@@ -156,9 +165,10 @@ class PadSurface(context: Context) : View(context) {
             }
             val fade = pressedAmount(control, pressed, now)
             val opacity = if (control.hidden) .22f else control.opacity
-            val layer = if (opacity < .99f) canvas.saveLayerAlpha(
+            val visibleOpacity = if (guideHighlight != null && guideHighlight != control.id) opacity * .30f else opacity
+            val layer = if (visibleOpacity < .99f) canvas.saveLayerAlpha(
                 drawX - bounds.radius * 2f, drawY - bounds.radius * 2f,
-                drawX + bounds.radius * 2f, drawY + bounds.radius * 2f, (opacity * 255).toInt(),
+                drawX + bounds.radius * 2f, drawY + bounds.radius * 2f, (visibleOpacity * 255).toInt(),
             ) else -1
             when (control.kind) {
                 ControlKind.BUTTON -> drawButton(canvas, bounds, control, layout, fade)
@@ -166,8 +176,14 @@ class PadSurface(context: Context) : View(context) {
                 ControlKind.DPAD -> drawDpad(canvas, bounds, control, held)
             }
             if (layer >= 0) canvas.restoreToCount(layer)
-            if (this.selected == control.id && mode == SurfaceMode.EDIT) {
+            if (guideHighlight == control.id || (this.selected == control.id && mode == SurfaceMode.EDIT)) {
                 circle(canvas, bounds.x, bounds.y, bounds.radius + 4 * density, ACCENT, 1.5f * density)
+            }
+            if (raw != null && control.id == centerFlashId && now < centerFlashUntil) {
+                val alpha = if (animate) ((centerFlashUntil - now) * 255 / 160).toInt().coerceIn(45, 255) else 220
+                circle(canvas, drawX, drawY, bounds.radius * .40f,
+                    (ACCENT and 0x00ffffff) or (alpha shl 24), 2f * density)
+                if (animate) frameNeeded = true
             }
         }
         if (frameNeeded) postInvalidateOnAnimation()
@@ -322,7 +338,8 @@ class PadSurface(context: Context) : View(context) {
         val offsetX = event.rawX - event.x
         val offsetY = event.rawY - event.y
         var pressed: Control? = null
-        inputState.frame {
+        inputRouter.stickFeedback = stickFeedback
+        inputState.frame(if (measureInput && event.actionMasked != MotionEvent.ACTION_CANCEL) event.eventTime else -1) {
             if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_POINTER_DOWN ||
                 action == MotionEvent.ACTION_POINTER_UP) {
                 for (i in 0 until event.pointerCount) {
@@ -350,6 +367,14 @@ class PadSurface(context: Context) : View(context) {
             parent?.requestDisallowInterceptTouchEvent(true)
         }
         pressed?.takeIf { it.kind != ControlKind.DPAD || inputState.heldButtons and DPAD_MASK != 0 }?.let(onPress)
+        inputRouter.takeStickCue()?.let { feedback ->
+            if (feedback.cue == StickCue.CENTER && stickFeedback?.visualCenter == true) {
+                centerFlashId = feedback.controlId
+                centerFlashUntil = SystemClock.uptimeMillis() + 160
+                if (!animate) postInvalidateDelayed(160)
+            }
+            onStickCue(feedback.cue)
+        }
         if (action == MotionEvent.ACTION_UP) performClick()
         postInvalidateOnAnimation()
         return true

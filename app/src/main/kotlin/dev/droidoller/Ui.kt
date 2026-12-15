@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Control
+import dev.droidoller.core.ControlKind
 import dev.droidoller.core.Dsu
 import dev.droidoller.core.GameRumble
 import dev.droidoller.core.Profile
@@ -399,24 +400,43 @@ internal fun Connection(activity: MainActivity, stats: ServerStats, addresses: L
 
 @Composable
 private fun Game(activity: MainActivity, stats: ServerStats, addresses: List<String>) {
+    val profile = activity.profile
+    val guide = remember(profile) { profile.controls.filter { !it.hidden && it.description.isNotBlank() } }
+    var guideIndex by rememberSaveable(profile.id, activity.guideOpen) { mutableIntStateOf(0) }
+    val annotated = if (activity.guideOpen) guide.getOrNull(guideIndex) else null
+    BackHandler(annotated != null) { activity.setGuideOpen(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = GamepadSidePadding)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = GamepadHeaderHeight), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { activity.show(Screen.HOME) }) { Text("‹  Exit") }
-            Text(activity.profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextBright,
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (activity.profile.motion.mode.tilt) TextButton(onClick = activity::calibrate) { Text("Calibrate tilt") }
-            val ip = if (activity.bluetoothMode) null else addresses.firstOrNull()
-            if (ip != null) {
-                TextButton(onClick = { activity.copy("$ip:${activity.settings.port}") }) {
-                    Text("$ip:${activity.settings.port}", color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                }
-            }
-            if (activity.bluetoothMode) BluetoothBadge(activity.bluetoothStatus) else ServerBadge(stats)
-        }
+        GameHeader(activity, stats, addresses.firstOrNull(), guide.isNotEmpty())
         HorizontalDivider(color = PanelAlt)
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            ControllerSurface(activity.profile, Modifier.fillMaxSize(), activity, SurfaceMode.GAME)
-            if (activity.bluetoothMode && !activity.gameTransportReady) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            ControllerSurface(profile, Modifier.fillMaxSize(), activity,
+                if (annotated == null) SurfaceMode.GAME else SurfaceMode.PREVIEW, guideHighlight = annotated?.id)
+            if (annotated != null) {
+                val title = annotated.label.ifBlank {
+                    if (annotated.kind == ControlKind.BUTTON) annotated.button.label(profile.labels)
+                    else annotated.kind.display()
+                }
+                Surface(
+                    Modifier.align(if (annotated.x < .5f) Alignment.CenterEnd else Alignment.CenterStart)
+                        .width((maxWidth * .49f).coerceAtMost(370.dp)).padding(6.dp),
+                    shape = ActionCorner, color = Panel, border = BorderStroke(1.dp, Line),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+                        Text("$title  ·  ${guideIndex + 1} of ${guide.size}", style = MaterialTheme.typography.titleSmall)
+                        Text(annotated.description, Modifier.padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                        FlowRow {
+                            if (guideIndex > 0) TextButton(onClick = { guideIndex-- }) { Text("Back") }
+                            if (guideIndex < guide.lastIndex) {
+                                TextButton(onClick = { activity.setGuideOpen(false) }) { Text("Skip") }
+                                Button(onClick = { guideIndex++ }) { Text("Next") }
+                            } else {
+                                Button(onClick = { activity.setGuideOpen(false) }) { Text("Done") }
+                            }
+                        }
+                    }
+                }
+            } else if (activity.bluetoothMode && !activity.gameTransportReady) {
                 val status = activity.bluetoothStatus
                 val waiting = status.state == BluetoothState.STARTING || status.state == BluetoothState.CONNECTING
                 val reconnect = activity.settings.bluetoothAutoReconnect && status.recent.isNotEmpty()
@@ -441,12 +461,73 @@ private fun Game(activity: MainActivity, stats: ServerStats, addresses: List<Str
 }
 
 @Composable
+private fun GameHeader(activity: MainActivity, stats: ServerStats, ip: String?, hasGuide: Boolean) {
+    var profilesOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    val address = ip?.takeUnless { activity.bluetoothMode }?.let { "$it:${activity.settings.port}" }
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = GamepadHeaderHeight)) {
+        val wide = maxWidth >= 550.dp * LocalDensity.current.fontScale
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { activity.show(Screen.HOME) }) { Text("‹ Exit") }
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick = { profilesOpen = true }) {
+                    Text("${activity.profile.name} ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                DropdownMenu(expanded = profilesOpen, onDismissRequest = { profilesOpen = false }) {
+                    for (profile in activity.profiles) {
+                        DropdownMenuItem(
+                            text = { Text(profile.name, fontWeight = if (profile.id == activity.profile.id) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = { profilesOpen = false; activity.choose(profile.id) },
+                            modifier = Modifier.semantics { selected = profile.id == activity.profile.id },
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit") }
+            if (activity.settings.showInputTiming && !activity.guideOpen) InputTiming(activity)
+            if (wide && hasGuide) TextButton(onClick = { activity.setGuideOpen(true) }) { Text("Guide") }
+            if (address != null || activity.profile.motion.mode.tilt || (hasGuide && !wide)) {
+                Box {
+                    TextButton(onClick = { moreOpen = true }) { Text("More") }
+                    DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        if (hasGuide && !wide) DropdownMenuItem(text = { Text("Control guide") },
+                            onClick = { moreOpen = false; activity.setGuideOpen(true) })
+                        if (activity.profile.motion.mode.tilt) DropdownMenuItem(text = { Text("Calibrate tilt") },
+                            onClick = { moreOpen = false; activity.calibrate() })
+                        if (address != null) DropdownMenuItem(text = { Text("Copy $address") },
+                            onClick = { moreOpen = false; activity.copy(address) })
+                    }
+                }
+            }
+            if (wide) {
+                if (activity.bluetoothMode) BluetoothBadge(activity.bluetoothStatus) else ServerBadge(stats)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputTiming(activity: MainActivity) {
+    var millis by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(activity) {
+        while (true) {
+            millis = activity.inputHandoff.latestMillis()
+            delay(1_000)
+        }
+    }
+    val value = millis?.let { "$it ms" } ?: "—"
+    Text("Send $value", color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+        modifier = Modifier.padding(horizontal = 4.dp))
+}
+
+@Composable
 internal fun ControllerSurface(
     profile: Profile, modifier: Modifier, activity: MainActivity? = null,
     mode: SurfaceMode = SurfaceMode.PREVIEW, selection: String? = null, gridDp: Int = 0,
     onSelect: (String?) -> Unit = {}, onMove: (String, Float, Float) -> Unit = { _, _, _ -> },
     onResize: (String, Float) -> Unit = { _, _ -> },
     onDragEnd: (Boolean) -> Unit = {},
+    guideHighlight: String? = null,
 ) {
     val playing = mode == SurfaceMode.GAME && activity?.gameTransportReady == true
     AndroidView(factory = { PadSurface(it) }, modifier = modifier, update = { view ->
@@ -461,6 +542,14 @@ internal fun ControllerSurface(
         view.input = if (playing) activity.input else null
         view.router = if (playing) activity.pointers else null
         view.selected = selection
+        view.guideHighlight = guideHighlight
+        view.measureInput = playing && activity?.settings?.showInputTiming == true
+        view.stickFeedback = if (mode == SurfaceMode.TEST || playing) activity?.settings?.let { settings ->
+            val feedback = settings.stickFeedback
+            val current = if (settings.haptics && activity.canVibrate) feedback else feedback.copy(enabled = false)
+            current.takeIf { it.visualCenter || (it.enabled && (it.pickup || it.center || it.edge || it.straight)) }
+        } else null
+        view.onStickCue = { activity?.stickHaptic(it) }
         view.gridDp = gridDp
         view.gridHaptics = activity?.settings?.haptics == true
         view.animate = activity?.settings?.animations ?: false

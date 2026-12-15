@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConfigurationTest {
+    @Test fun guideDescriptionsAndOptionalFeedbackSettingsRoundTrip() {
+        val preset = Presets.profiles.first()
+        val profile = preset.copy(showGuideOnFirstPlay = false, controls = preset.controls.map { control ->
+            if (control.id == "l") control.copy(description = "Trail a shell for defense") else control
+        })
+        val imported = Configuration.import(Configuration.export(profile))
+        assertEquals(profile, imported.copy(id = profile.id))
+        assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
+
+        val settings = Settings(showInputTiming = true, stickFeedback = StickFeedbackSettings(
+            enabled = false, strength = .82f, feel = StickFeel.FIRM, edge = true, straight = true, visualCenter = false,
+        ))
+        assertEquals(settings, Configuration.decodeSettings(Configuration.encodeSettings(settings)))
+        assertFalse(Configuration.decodeSettings("{}").showInputTiming)
+    }
     @Test fun savesBuiltInProfilesWithAndroidJson() {
         val presets = Presets.profiles
         val changed = presets.map { profile ->

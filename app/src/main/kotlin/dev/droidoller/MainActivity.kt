@@ -38,6 +38,8 @@ import dev.droidoller.core.Configuration
 import dev.droidoller.core.DsuServer
 import dev.droidoller.core.GameRumble
 import dev.droidoller.core.HapticStyle
+import dev.droidoller.core.InputHandoff
+import dev.droidoller.core.StickCue
 import dev.droidoller.core.Identity
 import dev.droidoller.core.InputState
 import dev.droidoller.core.MacroScheduler
@@ -75,6 +77,9 @@ class MainActivity : ComponentActivity() {
         private set
     var calibrationOpen by mutableStateOf(false)
         private set
+    internal var guideOpen by mutableStateOf(false)
+        private set
+    internal val inputHandoff = InputHandoff(SystemClock::uptimeMillis)
     var message by mutableStateOf<String?>(null)
         private set
     val profile get() = profiles.firstOrNull { it.id == selected } ?: profiles.first()
@@ -179,13 +184,14 @@ class MainActivity : ComponentActivity() {
         rotation = screenRotation()
         battery = batteryStatus(this)
         identity = storage.identity(motion.fullMotion)
-        server = DsuServer(identity, { input.snapshot }, { battery })
+        server = DsuServer(identity, { input.snapshot }, { battery }, handoff = inputHandoff)
         volumeButtons = VolumeButtons(input)
         server.rumbleEnabled = settings.gameRumble && canVibrate
         serverWanted = savedInstanceState?.getBoolean("serverWanted") == true
         bluetoothWanted = savedInstanceState?.getBoolean("bluetoothWanted") == true
         if (bluetoothMode && bluetoothWanted && savedInstanceState?.getBoolean("bluetoothGame") == true) {
             screen = Screen.GAME
+            guideOpen = shouldShowGuide() || (savedInstanceState.getBoolean("guideOpen") && hasGuide())
         }
         if (bluetoothAvailable) {
             // Bluetooth state broadcasts come from Android's Bluetooth process.
@@ -204,6 +210,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("serverWanted", serverWanted)
         outState.putBoolean("bluetoothWanted", bluetoothWanted)
         outState.putBoolean("bluetoothGame", bluetoothMode && screen == Screen.GAME)
+        outState.putBoolean("guideOpen", guideOpen)
         super.onSaveInstanceState(outState)
     }
 
@@ -292,8 +299,22 @@ class MainActivity : ComponentActivity() {
         clearGameInput()
         calibrationOpen = false
         screen = target
+        guideOpen = target == Screen.GAME && shouldShowGuide()
         updateBluetoothInput()
         updateWindow()
+        updateMotion()
+    }
+
+    private fun hasGuide() = profile.controls.any { !it.hidden && it.description.isNotBlank() }
+
+    private fun shouldShowGuide() = profile.showGuideOnFirstPlay && !storage.hasSeenGuide(profile.id) && hasGuide()
+
+    internal fun setGuideOpen(open: Boolean) {
+        if (guideOpen == open || (open && !hasGuide())) return
+        clearGameInput()
+        guideOpen = open
+        if (!open) storage.markGuideSeen(profile.id)
+        updateBluetoothInput()
         updateMotion()
     }
 
@@ -354,7 +375,7 @@ class MainActivity : ComponentActivity() {
         if (bluetooth == null) {
             val store = storage
             bluetooth = BluetoothPad(this, identity.mac, { input.snapshot }, { battery },
-                store.bluetoothHistory(), store::saveBluetoothHistory) { next ->
+                store.bluetoothHistory(), store::saveBluetoothHistory, inputHandoff) { next ->
                 val changedHost = (bluetoothStatus.state == BluetoothState.CONNECTED) != (next.state == BluetoothState.CONNECTED)
                 bluetoothStatus = next
                 if (changedHost && bluetoothMode) {
@@ -424,9 +445,11 @@ class MainActivity : ComponentActivity() {
         else value
 
     fun choose(id: String) {
-        if (profiles.none { it.id == id }) return
+        if (selected == id || profiles.none { it.id == id }) return
         selected = id
+        if (screen == Screen.GAME) guideOpen = shouldShowGuide()
         saveProfiles()
+        updateBluetoothInput()
     }
 
     fun updateProfile(value: Profile) {
@@ -449,6 +472,7 @@ class MainActivity : ComponentActivity() {
         profiles = profiles.filterNot { it.id == id }
         if (selected == id) selected = profiles.first().id
         storage.calibrate(id, null)
+        storage.forgetGuide(id)
         saveProfiles()
     }
 
@@ -486,6 +510,13 @@ class MainActivity : ComponentActivity() {
     fun haptic(style: HapticStyle) {
         if (style != HapticStyle.OFF && settings.haptics && !gameRumble.vibrating && canVibrate) {
             touchHaptics.play(style, settings.hapticStrength)
+        }
+    }
+
+    internal fun stickHaptic(cue: StickCue, preview: Boolean = false) {
+        val feedback = settings.stickFeedback
+        if (settings.haptics && canVibrate && !gameRumble.vibrating && (preview || feedback.vibrates(cue))) {
+            touchHaptics.playStick(cue, feedback.feel, feedback.strength)
         }
     }
 
@@ -528,6 +559,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearGameInput() {
+        inputHandoff.clear()
         stopGameRumble()
         input.frame {
             volumeButtons.clear()
@@ -536,7 +568,7 @@ class MainActivity : ComponentActivity() {
         if (bluetoothMode && Build.VERSION.SDK_INT >= 28) bluetooth?.flushInput()
     }
 
-    private fun isGameInputActive() = resumed && screen == Screen.GAME && hasWindowFocus() && gameTransportReady
+    private fun isGameInputActive() = resumed && screen == Screen.GAME && !guideOpen && hasWindowFocus() && gameTransportReady
 
     private fun updateBluetoothInput() {
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.setPlaying(bluetoothMode && isGameInputActive())
@@ -549,7 +581,7 @@ class MainActivity : ComponentActivity() {
             current.copy(motion = current.motion.copy(mode = mode))
         } else current
         motion.configure(motionProfile, resumed && hasWindowFocus() &&
-            (screen == Screen.GAME && gameTransportReady || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
+            (screen == Screen.GAME && !guideOpen && gameTransportReady || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
     }
 
     private fun updateWindow() {

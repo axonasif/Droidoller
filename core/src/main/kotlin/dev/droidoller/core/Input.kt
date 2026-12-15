@@ -34,6 +34,7 @@ class InputState(
     private var tilt = 0f
     private var sequence = 0L
     private var inFrame = false
+    private var touchEventMillis = -1L
     private var dirty = false
     var combinedOwner: String? = null
         private set
@@ -87,9 +88,9 @@ class InputState(
         latchedSources.clear()
     }
 
-    fun stick(control: Control, raw: Vec) {
+    fun stick(control: Control, raw: Vec): Vec {
         val previous = sticks[control.id]
-        if (previous?.control == control && previous.raw == raw) return
+        if (previous?.control == control && previous.raw == raw) return previous.output
         val output = control.stick.transform(raw)
         val entry = if (previous?.control == control) previous
             else Stick(control, raw, output).also { sticks[control.id] = it }
@@ -107,6 +108,7 @@ class InputState(
             if (combinedOwner == null) combinedOwner = control.id
         }
         changed()
+        return output
     }
 
     fun release(source: String) {
@@ -156,21 +158,27 @@ class InputState(
         combinedOutput = Vec()
         tilt = 0f
         motion = MotionSample(micros = motion.micros)
+        if (snapshot.touchEventMillis >= 0) snapshot = snapshot.copy(touchEventMillis = -1)
         changed()
     }
 
     /** Publish the entire Android pointer event as one controller state. */
-    fun frame(update: () -> Unit) {
+    fun frame(eventMillis: Long = -1, update: () -> Unit) {
         if (inFrame) {
             update()
             return
         }
         inFrame = true
+        touchEventMillis = eventMillis
         try {
             update()
         } finally {
             inFrame = false
-            if (dirty) publish()
+            try {
+                if (dirty) publish()
+            } finally {
+                touchEventMillis = -1
+            }
         }
     }
 
@@ -213,8 +221,15 @@ class InputState(
         heldButtons = mask
         val outgoing = buttonTiming?.update(mask, pressureValues, cancelledButtons) ?: mask
         cancelledButtons = 0
-        val changedButtons = snapshot.buttons != outgoing
-        snapshot = PadState(outgoing, axes[0], axes[1], axes[2], axes[3], Pressures.from(pressureValues), motion)
+        val previous = snapshot
+        val changedButtons = previous.buttons != outgoing
+        val pressures = Pressures.from(pressureValues)
+        var time = touchEventMillis
+        if ((time >= 0 || previous.touchEventMillis >= 0) && !changedButtons && previous.pressures == pressures &&
+            previous.lx == axes[0] && previous.ly == axes[1] && previous.rx == axes[2] && previous.ry == axes[3]) {
+            time = previous.touchEventMillis
+        }
+        snapshot = PadState(outgoing, axes[0], axes[1], axes[2], axes[3], pressures, motion, time)
         if (changedButtons) onButtonsChanged(outgoing)
     }
 
@@ -251,10 +266,15 @@ fun Control.bounds(width: Float, height: Float): ControlBounds {
 /** A pointer keeps its initial control. Regular buttons can also press the button under the thumb. */
 class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
     private val macros = ButtonMacros(input, scheduler)
+    var stickFeedback: StickFeedbackSettings? = null
+    private var pendingStickCue: StickFeedbackEvent? = null
+
+    fun takeStickCue(): StickFeedbackEvent? = pendingStickCue.also { pendingStickCue = null }
     // The touch itself is an independent digital source for its secondary button.
     private class Touch(
         val control: Control, val radius: Float, val origin: Vec,
         val rolling: Boolean = false,
+        val stickCues: StickCueTracker? = null,
     ) {
         var secondary: Control? = null
         var primary: Control? = null
@@ -458,8 +478,13 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
 
     private fun capture(id: Int, control: Control, bounds: ControlBounds, x: Float, y: Float, pressure: Float) {
         val floating = control.kind == ControlKind.STICK && control.stick.floating
-        val touch = Touch(control, bounds.radius, if (floating) Vec(x, y) else Vec(bounds.x, bounds.y))
+        val feedback = stickFeedback.takeIf { control.kind == ControlKind.STICK }
+        val touch = Touch(control, bounds.radius, if (floating) Vec(x, y) else Vec(bounds.x, bounds.y),
+            stickCues = feedback?.let { StickCueTracker(control.stick, it) })
         touches[id] = touch
+        if (floating && feedback?.vibrates(StickCue.PICKUP) == true) {
+            pendingStickCue = StickFeedbackEvent(control.id, StickCue.PICKUP)
+        }
         val macro = control.macro
         when {
             macro != null -> macros.start(control, macro)
@@ -474,7 +499,16 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         when (control.kind) {
             ControlKind.STICK -> {
                 val travel = touch.radius * control.stick.range
-                input.stick(control, Vec((x - touch.origin.x) / travel, (touch.origin.y - y) / travel))
+                val raw = Vec((x - touch.origin.x) / travel, (touch.origin.y - y) / travel)
+                val output = input.stick(control, raw)
+                if (touch.stickCues != null && stickFeedback != null) {
+                    val cue = touch.stickCues.move(raw, output,
+                        input.combinedOwner == control.id && input.profile.combinedX != Axis.NONE &&
+                            input.profile.combinedY != Axis.NONE)
+                    if (cue != null && (pendingStickCue == null || cue == StickCue.CENTER)) {
+                        pendingStickCue = StickFeedbackEvent(control.id, cue)
+                    }
+                }
             }
             ControlKind.BUTTON -> pressButton(touch, control.id, control, pressure, entering)
             ControlKind.DPAD -> {
@@ -518,6 +552,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
     }
 
     fun cancelTouches() {
+        pendingStickCue = null
         input.frame {
             while (touches.isNotEmpty()) cancelPointer(touches.keys.first())
             macros.cancelAll()
@@ -526,6 +561,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
     }
 
     fun cancel() {
+        pendingStickCue = null
         input.frame {
             touches.clear()
             macros.cancelAll()

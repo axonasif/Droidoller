@@ -90,6 +90,7 @@ data class PadState(
     val lx: Float = 0f, val ly: Float = 0f, val rx: Float = 0f, val ry: Float = 0f,
     val pressures: Pressures = Pressures.NONE,
     val motion: MotionSample = MotionSample(),
+    val touchEventMillis: Long = -1,
 ) {
     fun pressed(button: Button) = buttons and button.bit != 0
     operator fun get(axis: Axis) = when (axis) {
