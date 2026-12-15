@@ -18,6 +18,8 @@ Open the repository’s **Settings → Environments → android-release**. Add t
 | `DROIDOLLER_RELEASE_KEYSTORE` | Base64 of the Droidoller PKCS#12 signing keystore containing `droidoller-release` |
 | `DROIDOLLER_RELEASE_PASSWORD` | Keystore password |
 
+On a Mac, run `openssl base64 -A -in /path/to/release.p12 | pbcopy`, then paste into GitHub’s `DROIDOLLER_RELEASE_KEYSTORE` field. Copy the original binary `.p12` file this way once. Paste its password into the separate password field.
+
 Limit the environment’s deployments to version tags and, if you use the signing check below, `main`. Back up the key and password separately in secure storage. The certificate fingerprint in `tools/sign_release_apk.sh` is public and identifies the Droidoller signing certificate introduced with version 1.4.4. Forks can use the debug APK workflow and can configure their own signing certificate for their own releases.
 
 To check the configuration before creating a release, open **Actions → Android → Run workflow**, select `main`, and enter the current version tag under **verify_release_version**. The workflow builds and signs the optimized APK and verifies the pinned certificate. A successful check leaves GitHub Releases untouched. Pushing the matching version tag runs the checks and publishes the APK and checksum automatically.
