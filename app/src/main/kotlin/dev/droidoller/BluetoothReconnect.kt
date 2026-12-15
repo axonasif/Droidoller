@@ -28,3 +28,23 @@ internal class BluetoothReconnect(saved: List<String>, private val save: (List<S
         val ADDRESS = Regex("(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", RegexOption.IGNORE_CASE)
     }
 }
+
+/** A manual selection takes precedence over reconnects and callbacks from another host. */
+internal class BluetoothHostSelection {
+    var target: String? = null
+        private set
+    var allowsAutomaticConnection = true
+        private set
+
+    fun select(address: String?) {
+        target = address
+        allowsAutomaticConnection = false
+    }
+
+    fun allowConnections() {
+        target = null
+        allowsAutomaticConnection = true
+    }
+
+    fun accepts(address: String) = allowsAutomaticConnection || address == target
+}

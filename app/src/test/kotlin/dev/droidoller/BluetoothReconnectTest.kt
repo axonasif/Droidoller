@@ -1,7 +1,9 @@
 package dev.droidoller
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluetoothReconnectTest {
@@ -44,5 +46,29 @@ class BluetoothReconnectTest {
         assertEquals(listOf(second, "00:00:00:00:00:07", "00:00:00:00:00:06",
             "00:00:00:00:00:05", "00:00:00:00:00:04"), saved)
         assertEquals(saved, BluetoothReconnect(saved) {}.recent)
+    }
+
+    @Test fun manualSelectionSupersedesAnAutomaticOrEarlierManualConnection() {
+        val selection = BluetoothHostSelection()
+        assertTrue(selection.accepts(first))
+        selection.select(second)
+        assertEquals(second, selection.target)
+        assertFalse(selection.allowsAutomaticConnection)
+        assertFalse(selection.accepts(first))
+        assertTrue(selection.accepts(second))
+        selection.select(first)
+        assertTrue(selection.accepts(first))
+        assertFalse(selection.accepts(second))
+    }
+
+    @Test fun manualDisconnectRejectsLateCallbacksUntilNewConnectionsAreAllowed() {
+        val selection = BluetoothHostSelection()
+        selection.select(null)
+        assertNull(selection.target)
+        assertFalse(selection.allowsAutomaticConnection)
+        assertFalse(selection.accepts(first))
+        selection.allowConnections()
+        assertTrue(selection.accepts(first))
+        assertTrue(selection.allowsAutomaticConnection)
     }
 }

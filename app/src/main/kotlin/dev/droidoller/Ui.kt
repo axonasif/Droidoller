@@ -104,6 +104,7 @@ internal fun Droidoller(activity: MainActivity) {
     var settingsSection by rememberSaveable { mutableStateOf(SettingsSection.NETWORK) }
     MaterialTheme(colorScheme = nexusColors) {
         BluetoothRecoveryDialog(activity)
+        if (activity.bluetoothMode && activity.bluetoothPickerOpen) BluetoothDevicePicker(activity)
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = MaterialTheme.colorScheme.onBackground) {
             val insets = if (screen == Screen.GAME || screen == Screen.EDITOR)
                 WindowInsets.displayCutout.union(WindowInsets.waterfall)
@@ -228,49 +229,52 @@ private fun BluetoothBadge(status: BluetoothStatus) {
 
 @Composable
 private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean) {
-    if (wide) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayPanel(activity, stats)
-                if (activity.bluetoothMode) BluetoothConnection(activity)
-                else Connection(activity, stats, addresses, compact = true)
+    val padding = if (wide) 20.dp else 12.dp
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = padding, vertical = 4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                TransportPicker(activity)
+                if (activity.bluetoothMode) BluetoothActions(activity, onPlayScreen = true)
+                else Button(onClick = activity::play, shape = ActionCorner) {
+                    Text(if (stats.state == ServerState.RUNNING) "Play" else "Start & play")
+                }
             }
-            PreviewPanel(activity, Modifier.weight(.61f).fillMaxHeight())
+            if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus)
         }
-    } else {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlayPanel(activity, stats)
-            if (activity.bluetoothMode) BluetoothConnection(activity)
-            PreviewPanel(activity, Modifier.fillMaxWidth().height(250.dp))
-            if (!activity.bluetoothMode) Connection(activity, stats, addresses)
+        HorizontalDivider(color = Line)
+        if (wide) {
+            Row(
+                Modifier.weight(1f).padding(horizontal = padding, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(Modifier.weight(.36f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfilePanel(activity)
+                    if (!activity.bluetoothMode) Connection(activity, stats, addresses, compact = true)
+                }
+                PreviewPanel(activity, Modifier.weight(.64f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(padding),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProfilePanel(activity)
+                PreviewPanel(activity, Modifier.fillMaxWidth().height(250.dp))
+                if (!activity.bluetoothMode) Connection(activity, stats, addresses)
+            }
         }
     }
 }
 
 @Composable
-private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
+private fun ProfilePanel(activity: MainActivity) {
     NexusPanel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            TransportPicker(activity)
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Button(onClick = activity::play, shape = ActionCorner, contentPadding = PaddingValues(horizontal = 12.dp),
-                    enabled = !activity.bluetoothMode || activity.bluetoothStatus.state == BluetoothState.CONNECTED) {
-                    Text(if (activity.bluetoothMode || stats.state == ServerState.RUNNING) "Play" else "Start & play")
-                }
-                OutlinedButton(
-                    onClick = { activity.show(Screen.PROFILES) },
-                    shape = ActionCorner,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    border = BorderStroke(1.dp, Outline),
-                ) { Text("Change profile") }
+            TextButton(onClick = { activity.show(Screen.PROFILES) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text("Change profile")
             }
         }
     }
@@ -291,48 +295,155 @@ internal fun TransportPicker(activity: MainActivity) {
 
 @Composable
 internal fun BluetoothConnection(activity: MainActivity) {
-    val status = activity.bluetoothStatus
     PanelGroup("Bluetooth gamepad") {
-        BluetoothBadge(status)
-        status.host?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-        status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
-        Toggle("Automatically reconnect", activity.settings.bluetoothAutoReconnect) {
-            activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = it))
+        BluetoothConnectionStatus(activity.bluetoothStatus)
+        BluetoothActions(activity, onPlayScreen = false)
+    }
+}
+
+@Composable
+private fun BluetoothConnectionStatus(status: BluetoothStatus) {
+    val stateText = when (status.state) {
+        BluetoothState.CONNECTED -> status.host?.let { "Connected to $it" }
+        BluetoothState.CONNECTING -> status.host?.let {
+            if (status.connectedDevice == null) "Connecting to $it…" else "Switching to $it…"
+        } ?: "Disconnecting…"
+        else -> null
+    }
+    stateText?.let { Text(it, color = TextMuted, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+        overflow = TextOverflow.Ellipsis) }
+    status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
+}
+
+@Composable
+private fun BluetoothActions(activity: MainActivity, onPlayScreen: Boolean) {
+    val status = activity.bluetoothStatus
+    val quickPlay = onPlayScreen && activity.bluetoothQuickPlayHost != null
+    val (label, action) = when (status.state) {
+        BluetoothState.OFF, BluetoothState.ERROR -> when {
+            status.canRecoverRegistration -> "Fix Bluetooth" to activity::startBluetoothRecovery
+            status.error != null -> "Retry Bluetooth" to activity::startBluetooth
+            quickPlay -> "Reconnect & play" to activity::startBluetoothFromPlay
+            onPlayScreen -> "Connect via Bluetooth" to activity::startBluetoothFromPlay
+            else -> "Start Bluetooth" to activity::startBluetooth
         }
-        if (status.canManageHosts) {
-            val canConnect = status.state == BluetoothState.READY
-            FlowRow {
-                TextButton(onClick = activity::makeBluetoothDiscoverable) { Text("Make discoverable") }
-                TextButton(onClick = activity::refreshBluetoothHosts) { Text("Refresh") }
-                if (status.state == BluetoothState.CONNECTED) {
-                    TextButton(onClick = activity::disconnectBluetoothHost) { Text("Disconnect host") }
-                }
+        BluetoothState.STARTING -> null to null
+        BluetoothState.READY -> when {
+            status.paired.isEmpty() -> "Pair new device" to {
+                activity.openBluetoothPicker()
+                activity.makeBluetoothDiscoverable()
             }
-            if (status.recent.isNotEmpty()) {
-                SectionTitle("Recent hosts")
-                BluetoothHostRows(status.recent, canConnect, activity::connectBluetooth)
+            quickPlay && status.error == null -> "Reconnect & play" to activity::startBluetoothFromPlay
+            else -> "Choose device" to activity::openBluetoothPicker
+        }
+        BluetoothState.CONNECTING -> "Choose another device" to activity::openBluetoothPicker
+        BluetoothState.CONNECTED -> if (onPlayScreen) "Play" to activity::play else "Change device" to activity::openBluetoothPicker
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (label != null && action != null) Button(onClick = action, shape = ActionCorner) { Text(label) }
+        else Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text("Starting Bluetooth…", style = MaterialTheme.typography.bodyMedium)
+        }
+        if (status.state == BluetoothState.CONNECTED && onPlayScreen) {
+            TextButton(onClick = activity::openBluetoothPicker) { Text("Change device") }
+        } else if (status.state == BluetoothState.READY && quickPlay && status.error == null) {
+            TextButton(onClick = activity::openBluetoothPicker) { Text("Choose device") }
+        }
+        BluetoothOptions(activity)
+    }
+}
+
+@Composable
+private fun BluetoothOptions(activity: MainActivity) {
+    var expanded by remember { mutableStateOf(false) }
+    val status = activity.bluetoothStatus
+    Box {
+        TextButton(onClick = { expanded = true }) { Text("Bluetooth options") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Automatically reconnect") },
+                trailingIcon = {
+                    Switch(checked = activity.settings.bluetoothAutoReconnect, onCheckedChange = null)
+                },
+                onClick = {
+                    activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = !activity.settings.bluetoothAutoReconnect))
+                    expanded = false
+                },
+            )
+            if (status.connectedDevice != null && status.state == BluetoothState.CONNECTED) {
+                DropdownMenuItem(text = { Text("Disconnect device") }, onClick = {
+                    expanded = false
+                    activity.disconnectBluetoothHost()
+                })
             }
-            SectionTitle("All paired devices")
-            if (status.paired.isEmpty()) Hint("Make this phone discoverable, then pair it from your host’s Bluetooth settings.")
-            else BluetoothHostRows(status.paired, canConnect, activity::connectBluetooth)
-        } else if (status.state == BluetoothState.OFF || status.state == BluetoothState.ERROR) {
-            FlowRow {
-                TextButton(onClick = activity::startBluetooth) {
-                    Text(if (status.state == BluetoothState.ERROR) "Retry Bluetooth" else "Start Bluetooth")
-                }
+            if (status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
+                DropdownMenuItem(text = { Text("Stop Bluetooth gamepad") }, onClick = {
+                    expanded = false
+                    activity.stopBluetooth()
+                })
+            }
+            if (status.error != null) {
+                DropdownMenuItem(text = { Text("Diagnostics") }, onClick = {
+                    expanded = false
+                    activity.show(Screen.DIAGNOSTICS)
+                })
+                DropdownMenuItem(text = { Text("Android Bluetooth settings") }, onClick = {
+                    expanded = false
+                    activity.openAndroidBluetoothSettings()
+                })
                 if (status.canRecoverRegistration) {
-                    TextButton(onClick = activity::startBluetoothRecovery) { Text("Fix Bluetooth") }
-                }
-                if (status.error != null) {
-                    TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("View diagnostics") }
-                    TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Bluetooth settings") }
+                    DropdownMenuItem(text = { Text("Retry Bluetooth") }, onClick = {
+                        expanded = false
+                        activity.startBluetooth()
+                    })
                 }
             }
-        }
-        if (status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
-            TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
         }
     }
+}
+
+@Composable
+private fun BluetoothDevicePicker(activity: MainActivity) {
+    val status = activity.bluetoothStatus
+    val current = status.connectedDevice
+    val recent = status.recent.filter { it.address != current?.address }
+    val recentAddresses = recent.mapTo(hashSetOf()) { it.address }
+    val other = status.paired.filter { it.address != current?.address && it.address !in recentAddresses }
+    val pending = status.attemptedDevice.takeIf { status.state == BluetoothState.CONNECTING }
+    val failed = status.attemptedDevice.takeIf { pending == null && status.error != null }
+    val previous = recent.firstOrNull { it.address != failed?.address }.takeIf { current == null }
+    val viewport = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    AlertDialog(
+        onDismissRequest = activity::closeBluetoothPicker,
+        title = { Text("Bluetooth devices") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = viewport * .48f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                BluetoothConnectionStatus(status)
+                if (activity.bluetoothPairing || status.paired.isEmpty()) {
+                    Text("Open Bluetooth settings on the device you want to play on and select this phone.")
+                }
+                if (failed != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { activity.connectBluetooth(failed) }) { Text("Retry ${failed.name}") }
+                        if (previous != null) TextButton(onClick = { activity.connectBluetooth(previous) }) {
+                            Text("Reconnect to ${previous.name}")
+                        }
+                    }
+                }
+                if (recent.isNotEmpty()) BluetoothHostRows("Recent devices", recent, pending, activity::connectBluetooth)
+                if (other.isNotEmpty()) BluetoothHostRows("Other paired devices", other, pending, activity::connectBluetooth)
+            }
+        },
+        dismissButton = { TextButton(onClick = activity::closeBluetoothPicker) { Text("Done") } },
+        confirmButton = {
+            Button(onClick = activity::makeBluetoothDiscoverable, enabled = status.canManageHosts, shape = ActionCorner) {
+                Text(if (activity.bluetoothPairing) "Make discoverable again" else "Pair new device")
+            }
+        },
+    )
 }
 
 @Composable
@@ -367,9 +478,16 @@ private fun BluetoothRecoveryDialog(activity: MainActivity) {
 }
 
 @Composable
-private fun BluetoothHostRows(hosts: List<BluetoothHost>, canConnect: Boolean, connect: (BluetoothHost) -> Unit) {
-    for (host in hosts) TextButton(onClick = { connect(host) }, enabled = canConnect) {
-        Text("Connect to ${host.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun BluetoothHostRows(title: String, hosts: List<BluetoothHost>, connecting: BluetoothHost?,
+    connect: (BluetoothHost) -> Unit) {
+    SectionTitle(title)
+    for (host in hosts) {
+        val inProgress = host.address == connecting?.address
+        TextButton(onClick = { connect(host) }, enabled = !inProgress, modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text(host.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (inProgress) "Connecting…" else "Connect")
+        }
     }
 }
 

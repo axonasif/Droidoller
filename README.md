@@ -33,9 +33,9 @@ Droidoller supports Android 8.0 and later. Bluetooth gamepad mode needs Android 
 
 Use this with a game or runtime that accepts Droidoller as a Bluetooth HID controller. It works well with NX2Apple on macOS, based on reported use. Similar hosts that accept Bluetooth HID gamepads can use the same setup. [NX2Apple](https://github.com/LNPANDY/NX2Apple)
 
-1. On the phone, choose **Play → Bluetooth → Start Bluetooth**. Allow **Nearby devices** if asked. For the first pairing, tap **Make discoverable**.
-2. Pair the phone in the computer’s Bluetooth settings. After pairing, let **Automatically reconnect** try your last host or select it from **Recent hosts**.
-3. Once Droidoller shows **Bluetooth connected**, tap **Play** and select the controller in the game or runtime.
+1. On the phone, open **Play → Bluetooth** and tap **Connect via Bluetooth**. Allow **Nearby devices** if asked, then choose **Pair new device**.
+2. Pair the phone in the other device’s Bluetooth settings. If Droidoller still shows the device picker after pairing, choose the device there.
+3. Once Droidoller shows the connected device, tap **Play** and select the controller in the game or runtime. Use **Reconnect & play** for a recent device or **Change device** to switch.
 
 [Direct Bluetooth setup on macOS](docs/macos.md#direct-bluetooth-gamepad) · [Windows and Linux](docs/other-hosts.md#regular-games-on-windows-and-linux)
 

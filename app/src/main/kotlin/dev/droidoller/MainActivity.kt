@@ -2,6 +2,7 @@ package dev.droidoller
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -94,6 +95,18 @@ class MainActivity : ComponentActivity() {
     private var bluetoothWanted = false
     private var bluetoothEnablePrompt = false
     private var manualBluetoothStart = false
+    private var showDevicesAfterStart = false
+    private var playOnBluetoothHost: String? = null
+    private var pickerTarget: String? = null
+    private var lastBluetoothHost by mutableStateOf<String?>(null)
+    internal var bluetoothPickerOpen by mutableStateOf(false)
+        private set
+    internal var bluetoothPairing by mutableStateOf(false)
+        private set
+    internal val bluetoothQuickPlayHost: String?
+        get() = if (!settings.bluetoothAutoReconnect) null
+            else if (bluetoothStatus.canManageHosts) bluetoothStatus.recent.firstOrNull()?.address
+            else lastBluetoothHost
     internal var bluetoothRecoveryStep by mutableStateOf<BluetoothRecoveryStep?>(null)
         private set
     private lateinit var identity: Identity
@@ -142,6 +155,7 @@ class MainActivity : ComponentActivity() {
             else {
                 bluetoothWanted = false
                 manualBluetoothStart = false
+                cancelBluetoothPlayRequest()
                 message = "Allow Nearby devices to start Bluetooth gamepad mode."
             }
         }
@@ -155,18 +169,24 @@ class MainActivity : ComponentActivity() {
             else if (it.resultCode != RESULT_OK && radio != BluetoothAdapter.STATE_TURNING_ON) {
                 bluetoothWanted = false
                 manualBluetoothStart = false
+                cancelBluetoothPlayRequest()
                 message = "Turn on Bluetooth to use gamepad mode."
             }
         }
     }
     private val bluetoothDiscoverability = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode > 0) message = "Open Bluetooth settings on your Mac and pair with this phone."
+        bluetoothPairing = it.resultCode > 0 && bluetoothPickerOpen
+        refreshBluetoothHosts()
     }
     private val bluetoothRecoverySettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         advanceBluetoothRecovery()
     }
     private val bluetoothRadio = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == BluetoothDevice.ACTION_BOND_STATE_CHANGED) {
+                refreshBluetoothHosts()
+                return
+            }
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
             if (bluetoothMode || bluetoothWanted) bluetoothJournal.record("Adapter state changed to ${radioName(state)}")
@@ -185,6 +205,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
         )
         storage = Storage(this)
+        lastBluetoothHost = storage.bluetoothHistory().firstOrNull()
         bluetoothJournal = BluetoothJournal(storage.bluetoothEvents(), storage::saveBluetoothEvents,
             mirror = { Log.i("DroidollerHID", it) })
         settings = supportedSettings(storage.settings())
@@ -219,7 +240,10 @@ class MainActivity : ComponentActivity() {
         if (bluetoothAvailable) {
             bluetoothJournal.record("App started; adapter=${radioName(bluetoothAdapterState())}; permission=${canUseBluetooth()}")
             // Bluetooth state broadcasts come from Android's Bluetooth process.
-            ContextCompat.registerReceiver(this, bluetoothRadio, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            val bluetoothEvents = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
+                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(this, bluetoothRadio, bluetoothEvents,
                 ContextCompat.RECEIVER_EXPORTED)
         }
         setContent { Droidoller(this) }
@@ -251,6 +275,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         finishBluetoothRecoveryWhenFocused()
+        finishBluetoothPlayWhenFocused()
         if (bluetoothMode && bluetoothWanted && !bluetoothEnablePrompt) resumeBluetooth()
         updateBluetoothInput()
         refreshBluetoothHosts()
@@ -291,6 +316,7 @@ class MainActivity : ComponentActivity() {
         if (!hasFocus) clearGameInput() else {
             updateWindow()
             finishBluetoothRecoveryWhenFocused()
+            finishBluetoothPlayWhenFocused()
             resumeBluetooth()
         }
         updateBluetoothInput()
@@ -329,6 +355,8 @@ class MainActivity : ComponentActivity() {
 
     fun show(target: Screen) {
         if (target == screen) return
+        cancelBluetoothPlayRequest()
+        closeBluetoothPicker()
         if (target == Screen.EDITOR) editorReturnScreen = screen
         clearGameInput()
         calibrationOpen = false
@@ -384,6 +412,35 @@ class MainActivity : ComponentActivity() {
         continueBluetoothStart()
     }
 
+    internal fun startBluetoothFromPlay() {
+        val target = bluetoothQuickPlayHost
+        if (bluetoothStatus.state == BluetoothState.READY) {
+            val host = bluetoothStatus.recent.firstOrNull { it.address == target }
+            if (host == null) openBluetoothPicker() else {
+                playOnBluetoothHost = host.address
+                connectBluetooth(host)
+            }
+            return
+        }
+        playOnBluetoothHost = target
+        showDevicesAfterStart = target == null
+        startBluetooth()
+    }
+
+    private fun cancelBluetoothPlayRequest() {
+        playOnBluetoothHost = null
+        showDevicesAfterStart = false
+    }
+
+    private fun finishBluetoothPlayWhenFocused() {
+        val target = playOnBluetoothHost ?: return
+        if (screen == Screen.HOME && resumed && hasWindowFocus() &&
+            bluetoothStatus.state == BluetoothState.CONNECTED && bluetoothStatus.connectedDevice?.address == target) {
+            cancelBluetoothPlayRequest()
+            play()
+        }
+    }
+
     private fun continueBluetoothStart() {
         if (!bluetoothMode || !bluetoothWanted || Build.VERSION.SDK_INT < 28) return
         if (!canUseBluetooth()) {
@@ -402,10 +459,12 @@ class MainActivity : ComponentActivity() {
                 bluetoothEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             } catch (_: android.content.ActivityNotFoundException) {
                 bluetoothEnablePrompt = false
+                cancelBluetoothPlayRequest()
                 bluetoothJournal.record("Android Bluetooth enable dialog unavailable")
                 message = "Turn on Bluetooth in Android settings."
             } catch (_: SecurityException) {
                 bluetoothEnablePrompt = false
+                cancelBluetoothPlayRequest()
                 bluetoothJournal.record("Permission denied while opening Android Bluetooth enable dialog")
                 message = "Allow Nearby devices to turn on Bluetooth."
             }
@@ -419,13 +478,15 @@ class MainActivity : ComponentActivity() {
             val store = storage
             bluetooth = BluetoothPad(this, identity.mac, { input.snapshot }, { battery },
                 store.bluetoothHistory(), store::saveBluetoothHistory, inputHandoff, bluetoothJournal) { next ->
-                val changedHost = (bluetoothStatus.state == BluetoothState.CONNECTED) != (next.state == BluetoothState.CONNECTED)
+                val changedHost = (bluetoothStatus.state == BluetoothState.CONNECTED) != (next.state == BluetoothState.CONNECTED) ||
+                    bluetoothStatus.connectedDevice != next.connectedDevice
                 bluetoothStatus = next
                 if (changedHost && bluetoothMode) {
                     clearGameInput()
                     updateBluetoothInput()
                     updateMotion()
                 }
+                if (bluetoothMode) updateBluetoothPlayFlow(next)
             }
         }
         bluetooth?.rumblePlayback = settings.rumblePlayback
@@ -435,11 +496,40 @@ class MainActivity : ComponentActivity() {
         updateBluetoothInput()
     }
 
+    private fun updateBluetoothPlayFlow(next: BluetoothStatus) {
+        if (next.state == BluetoothState.CONNECTED) {
+            next.connectedDevice?.let { lastBluetoothHost = it.address }
+            if (pickerTarget != null && pickerTarget == next.connectedDevice?.address) closeBluetoothPicker()
+        }
+        if (screen != Screen.HOME) return
+        if (next.state == BluetoothState.ERROR) {
+            cancelBluetoothPlayRequest()
+        } else if (showDevicesAfterStart && next.canManageHosts) {
+            cancelBluetoothPlayRequest()
+            if (next.state != BluetoothState.CONNECTED) openBluetoothPicker()
+        } else if (playOnBluetoothHost != null) {
+            when (next.state) {
+                BluetoothState.READY -> {
+                    val latest = next.recent.firstOrNull()?.address
+                    if (next.error != null || latest == null) openBluetoothPicker()
+                    else playOnBluetoothHost = latest
+                }
+                BluetoothState.CONNECTED -> {
+                    if (next.connectedDevice?.address == playOnBluetoothHost) finishBluetoothPlayWhenFocused()
+                    else openBluetoothPicker()
+                }
+                else -> Unit
+            }
+        }
+    }
+
     internal fun stopBluetooth() {
         if (bluetoothWanted) bluetoothJournal.record("Stop Bluetooth requested")
         bluetoothWanted = false
         manualBluetoothStart = false
         bluetoothRecoveryStep = null
+        cancelBluetoothPlayRequest()
+        closeBluetoothPicker()
         clearGameInput()
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop()
     }
@@ -456,6 +546,8 @@ class MainActivity : ComponentActivity() {
         if (!bluetoothMode || !bluetoothStatus.canRecoverRegistration) return
         bluetoothWanted = false
         manualBluetoothStart = false
+        cancelBluetoothPlayRequest()
+        closeBluetoothPicker()
         bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
         advanceBluetoothRecovery()
     }
@@ -523,6 +615,7 @@ class MainActivity : ComponentActivity() {
 
     internal fun makeBluetoothDiscoverable() {
         if (!bluetoothStatus.canManageHosts || !canUseBluetooth()) return
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.preparePairing()
         val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
             .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
         try {
@@ -535,10 +628,29 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun connectBluetooth(host: BluetoothHost) {
-        if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.connect(host.address)
+        if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) {
+            if (bluetoothPickerOpen) {
+                pickerTarget = host.address
+                bluetoothPairing = false
+            }
+            bluetooth?.connect(host.address)
+        }
+    }
+
+    internal fun openBluetoothPicker() {
+        cancelBluetoothPlayRequest()
+        bluetoothPickerOpen = true
+        refreshBluetoothHosts()
+    }
+
+    internal fun closeBluetoothPicker() {
+        bluetoothPickerOpen = false
+        bluetoothPairing = false
+        pickerTarget = null
     }
 
     internal fun disconnectBluetoothHost() {
+        cancelBluetoothPlayRequest()
         if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) bluetooth?.disconnectHost()
     }
 

@@ -31,6 +31,8 @@ internal data class BluetoothStatus(
     val paired: List<BluetoothHost> = emptyList(),
     val recent: List<BluetoothHost> = emptyList(),
     val startupFailure: HidStartupFailure? = null,
+    val connectedDevice: BluetoothHost? = null,
+    val attemptedDevice: BluetoothHost? = null,
 ) {
     val canManageHosts get() = state in BluetoothState.READY..BluetoothState.CONNECTED
     val canRecoverRegistration get() = (state == BluetoothState.OFF || state == BluetoothState.ERROR) &&
@@ -100,7 +102,7 @@ internal class BluetoothPad(
             journal.record(if (manual) "Gamepad start requested" else "Activity resumed with gamepad enabled")
         }
         val active = session
-        if (active != null) active.resume()
+        if (active != null) active.resume(newRequest)
         else if (!restartPending && (newRequest || status.state != BluetoothState.ERROR)) open()
     }
 
@@ -143,9 +145,11 @@ internal class BluetoothPad(
 
     fun refreshHosts() = enqueue { session?.refreshHosts() }
 
-    fun connect(address: String) = enqueue { session?.connect(address) }
+    fun connect(address: String) = enqueue { session?.chooseHost(address) }
 
     fun disconnectHost() = enqueue { session?.disconnectHost() }
+
+    fun preparePairing() = enqueue { session?.preparePairing() }
 
     fun setPlaying(enabled: Boolean) {
         if (playing == enabled) return
@@ -235,6 +239,10 @@ internal class BluetoothPad(
         private var hid: BluetoothHidDevice? = null
         private var device: BluetoothDevice? = null
         private var pending: BluetoothDevice? = null
+        private var releasing: BluetoothDevice? = null
+        private var releaseRequested = false
+        private var manuallyDisconnected = false
+        private val selection = BluetoothHostSelection()
         private var codec = SwitchHid(serial)
         private var reportProtocol = true
         private var epoch = 0L
@@ -258,6 +266,13 @@ internal class BluetoothPad(
                 val peer = pending ?: return@current
                 detach(peer)
                 hid?.disconnect(peer)
+            }
+        }
+        private val releaseTimeout = Runnable {
+            current {
+                val peer = releasing ?: return@current
+                if (hid?.getConnectionState(peer) == BluetoothProfile.STATE_DISCONNECTED) detach(peer)
+                else releaseFailed(peer)
             }
         }
         private val ticks = object : Runnable {
@@ -345,7 +360,11 @@ internal class BluetoothPad(
             if (!registered) return@current
             when (connection) {
                 BluetoothProfile.STATE_CONNECTED -> attach(peer)
-                BluetoothProfile.STATE_CONNECTING -> if (device == null && pending == null) connecting(peer)
+                BluetoothProfile.STATE_CONNECTING -> {
+                    if (peer == releasing) requestRelease(peer)
+                    else if (device == null && pending == null && releasing == null &&
+                        selection.accepts(peer.address)) connecting(peer)
+                }
                 BluetoothProfile.STATE_DISCONNECTED -> detach(peer)
             }
         }
@@ -353,8 +372,14 @@ internal class BluetoothPad(
         override fun onVirtualCableUnplug(peer: BluetoothDevice) = current { detach(peer, retry = false) }
 
         private fun attach(peer: BluetoothDevice) {
-            if (peer.bondState != BluetoothDevice.BOND_BONDED || (device != null && device != peer)) {
-                journal.record("Rejected a host connection: host unpaired or another host active")
+            if (peer == releasing) {
+                requestRelease(peer)
+                return
+            }
+            if (peer.bondState != BluetoothDevice.BOND_BONDED || releasing != null ||
+                !selection.accepts(peer.address) || (device != null && device != peer) ||
+                (pending != null && pending != peer)) {
+                journal.record("Rejected a host connection: host unpaired or another host selected")
                 hid?.disconnect(peer)
                 return
             }
@@ -366,7 +391,9 @@ internal class BluetoothPad(
             codec = SwitchHid(serial)
             clearMotor()
             reconnect.connected(peer.address)
-            publishHosts(BluetoothStatus(BluetoothState.CONNECTED, peer.name ?: peer.address))
+            manuallyDisconnected = false
+            selection.allowConnections()
+            connected(peer)
             startTicks()
         }
 
@@ -378,6 +405,7 @@ internal class BluetoothPad(
 
         private fun detach(peer: BluetoothDevice, retry: Boolean = true) {
             if (device != peer && pending != peer) return
+            val switching = releasing == peer
             val wasConnected = device == peer
             device = null
             pending = null
@@ -385,7 +413,15 @@ internal class BluetoothPad(
             queue.removeCallbacks(ticks)
             queue.removeCallbacks(connectionTimeout)
             clearMotor()
-            ready(if (wasConnected) null else CONNECT_FAILED)
+            if (switching) {
+                releasing = null
+                queue.removeCallbacks(releaseTimeout)
+                val next = selection.target
+                if (next == null) ready() else requestConnection(next)
+                return
+            }
+            val failed = if (wasConnected) null else peer.host()
+            ready(if (failed != null) CONNECT_FAILED else null, failed)
             if (wasConnected && retry) maybeReconnect()
         }
 
@@ -395,26 +431,41 @@ internal class BluetoothPad(
 
         private fun publishHosts(value: BluetoothStatus) = publish(value.withHosts(hosts(), reconnect.recent))
 
-        private fun ready(error: String? = null) = publishHosts(BluetoothStatus(BluetoothState.READY, error = error))
+        private fun BluetoothDevice.host() = BluetoothHost(address, name ?: address)
+
+        private fun connected(peer: BluetoothDevice, error: String? = null, failed: BluetoothHost? = null) {
+            val host = peer.host()
+            publishHosts(BluetoothStatus(BluetoothState.CONNECTED, host.name, error = error,
+                connectedDevice = host, attemptedDevice = failed))
+        }
+
+        private fun ready(error: String? = null, failed: BluetoothHost? = null) =
+            publishHosts(BluetoothStatus(BluetoothState.READY, error = error, attemptedDevice = failed))
 
         fun refreshHosts() {
             if (status.canManageHosts) publishHosts(status)
         }
 
         fun maybeReconnect() {
-            if (!foreground || status.state != BluetoothState.READY) return
-            reconnect.target(status.paired.map { it.address })?.let(::connect)
+            if (!foreground || status.state != BluetoothState.READY || !selection.allowsAutomaticConnection) return
+            reconnect.target(status.paired.map { it.address })?.let(::requestConnection)
         }
 
-        fun resume() {
+        fun resume(newRequest: Boolean) {
+            if (newRequest && manuallyDisconnected && device == null && releasing == null) {
+                manuallyDisconnected = false
+                selection.allowConnections()
+            }
             if (phase == Phase.WAITING_FOR_FOREGROUND) {
                 queue.removeCallbacks(requestRegistration)
                 queue.postDelayed(requestRegistration, 250)
             }
             val peer = device
             if (peer != null) {
-                if (hid?.getConnectionState(peer) == BluetoothProfile.STATE_CONNECTED) startTicks()
-                else detach(peer)
+                val linkState = hid?.getConnectionState(peer)
+                if (releasing == null) {
+                    if (linkState == BluetoothProfile.STATE_CONNECTED) startTicks() else detach(peer)
+                } else if (linkState == BluetoothProfile.STATE_DISCONNECTED) detach(peer)
             }
             refreshHosts()
             maybeReconnect()
@@ -424,26 +475,103 @@ internal class BluetoothPad(
             queue.removeCallbacks(ticks)
         }
 
-        fun connect(address: String) {
-            if (!foreground || status.state != BluetoothState.READY) return
-            val peer = adapter?.bondedDevices?.firstOrNull { it.address == address } ?: return
+        private fun pairedPeer(address: String) = adapter?.bondedDevices?.firstOrNull { it.address == address }
+
+        private fun requestConnection(address: String) {
+            val peer = pairedPeer(address)
+            if (peer == null) {
+                if (selection.target != null) selection.select(null)
+                ready("This device is no longer paired. Pair it again before connecting.")
+                return
+            }
             val accepted = hid?.connect(peer) == true
             journal.record("Host connect request returned $accepted")
             if (accepted) connecting(peer)
-            else ready(CONNECT_FAILED)
+            else ready(CONNECT_FAILED, peer.host())
+        }
+
+        fun chooseHost(address: String) {
+            if (!registered || !foreground) return
+            val peer = pairedPeer(address)
+            if (peer == null) {
+                publishHosts(status.copy(error = "This device is no longer paired. Pair it again before connecting."))
+                return
+            }
+            if (releasing == null && peer == device) return
+            manuallyDisconnected = false
+            reconnect.skipForSession()
+            selection.select(address)
+            if (releasing != null) {
+                publishSwitching(peer.host())
+                return
+            }
+            if (peer == pending) return
+            val previous = device ?: pending
+            if (previous == null) requestConnection(address) else release(previous, peer.host())
         }
 
         fun disconnectHost() {
-            val peer = device ?: return
-            val accepted = hid?.disconnect(peer) == true
-            journal.record("Manual host disconnect request returned $accepted")
-            if (accepted) reconnect.skipForSession()
-            else publish(status.copy(error = "Could not disconnect the Bluetooth host."))
+            val previous = device ?: pending ?: return
+            manuallyDisconnected = true
+            reconnect.skipForSession()
+            selection.select(null)
+            if (releasing == null) release(previous, null) else publishSwitching(null)
+        }
+
+        fun preparePairing() {
+            reconnect.skipForSession()
+            if (releasing == null && pending == null) selection.allowConnections()
+        }
+
+        private fun release(peer: BluetoothDevice, next: BluetoothHost?) {
+            releasing = peer
+            releaseRequested = false
+            playing = false
+            if (peer == device) sendInput()
+            clearMotor()
+            queue.removeCallbacks(ticks)
+            queue.removeCallbacks(connectionTimeout)
+            publishSwitching(next)
+            requestRelease(peer)
+            // Android may not know the pending peer until it delivers its first connection callback.
+            if (releaseRequested || peer == pending) {
+                queue.postDelayed(releaseTimeout, 5_000)
+            } else if (hid?.getConnectionState(peer) == BluetoothProfile.STATE_DISCONNECTED) {
+                detach(peer)
+            } else {
+                releaseFailed(peer)
+            }
+        }
+
+        private fun requestRelease(peer: BluetoothDevice) {
+            if (releaseRequested) return
+            releaseRequested = hid?.disconnect(peer) == true
+            journal.record("Host disconnect request returned $releaseRequested; switching=${selection.target != null}")
+        }
+
+        private fun releaseFailed(peer: BluetoothDevice) {
+            val failed = status.attemptedDevice
+            releasing = null
+            selection.select(null)
+            val error = "Could not disconnect the previous device. Try again or disconnect from that device."
+            if (peer == device) {
+                connected(peer, error, failed)
+                startTicks()
+            } else {
+                pending = null
+                ready(error, failed)
+            }
+        }
+
+        private fun publishSwitching(next: BluetoothHost?) {
+            publishHosts(BluetoothStatus(BluetoothState.CONNECTING, next?.name,
+                connectedDevice = device?.host(), attemptedDevice = next))
         }
 
         private fun connecting(peer: BluetoothDevice) {
             pending = peer
-            publish(status.copy(state = BluetoothState.CONNECTING, host = peer.name ?: peer.address, error = null))
+            val host = peer.host()
+            publishHosts(BluetoothStatus(BluetoothState.CONNECTING, host.name, attemptedDevice = host))
             queue.removeCallbacks(connectionTimeout)
             queue.postDelayed(connectionTimeout, 12_000)
         }
@@ -499,6 +627,7 @@ internal class BluetoothPad(
         fun close() {
             queue.removeCallbacks(ticks)
             queue.removeCallbacks(connectionTimeout)
+            queue.removeCallbacks(releaseTimeout)
             queue.removeCallbacks(startupTimeout)
             queue.removeCallbacks(requestRegistration)
             val proxy = hid ?: return
