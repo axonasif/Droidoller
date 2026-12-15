@@ -4,13 +4,13 @@ Use [Direct Bluetooth](#direct-bluetooth-gamepad) if the game or runtime accepts
 
 ## Direct Bluetooth gamepad
 
-1. **On Android**, open **Play → Bluetooth** and tap **Connect via Bluetooth**. Allow **Nearby devices** if asked. Choose **Pair new device** and accept the Android prompt.
+1. **On Android**, open **Play → Bluetooth → Manage** and tap **Start Bluetooth**. Allow **Nearby devices** if asked. Choose **Pair new device** and accept the Android prompt.
 2. **On the Mac**, open **System Settings → Bluetooth** and pair the phone under its Bluetooth name or **Wireless Gamepad**. The phone may be listed as a mobile phone. If a keyboard identification prompt opens, close it and continue in the game’s controller list.
 3. If the Mac does not connect during pairing, select it in the Droidoller device picker. Once its name appears below the Play controls, tap **Play** and select the controller in the game or runtime.
 
 Droidoller works well over direct Bluetooth in user-reported NX2Apple play. Other games and runtimes can use this path when they accept a Bluetooth HID gamepad. macOS can expose raw gamepad input even when **System Settings → Game Controllers** is absent. [NX2Apple](https://github.com/LNPANDY/NX2Apple) · [Astris maintainer’s notes on generic controllers](https://github.com/V380-Ori/Astris.Binaries/issues/195#issuecomment-5441391987)
 
-With **Bluetooth options → Automatically reconnect** enabled, Droidoller tries the most recent still-paired device when Bluetooth gamepad mode starts or you return to the app. **Reconnect & play** connects and enters the controller screen. To switch, choose **Change device** and select another device from **Recent devices** or **Other paired devices**.
+**Manage → Automatically reconnect** is on by default. Droidoller tries the most recent still-paired device when Bluetooth gamepad mode starts or you return to the app. Tap **Play** to reconnect and enter the controller screen. To switch, open **Manage** and select another device from **Recent devices** or **Other paired devices**.
 
 ## Bluetooth with OpenJoystickDriver
 
@@ -69,7 +69,7 @@ If Bluetooth stops during startup, keep Droidoller in the foreground while it ma
 
 If Android still fails to confirm registration, choose **Fix Bluetooth**. It opens Android’s settings so you can turn Bluetooth off, then turn off **Bluetooth scanning** under Location services. Return to Droidoller and accept Android’s prompt to turn Bluetooth back on. If guided recovery fails, restart the phone. If another app is acting as a Bluetooth controller, stop it before retrying. Pairing on the Mac comes after Droidoller shows **Ready to pair**.
 
-While a connection attempt is in progress, choose **Choose another device** to switch targets. If a switch fails, retry the selected device or choose a different one from the picker. **Bluetooth options** also has controls to disconnect the current device and stop Bluetooth gamepad mode.
+Open **Manage** to switch devices during a connection attempt, disconnect the current device, or stop Bluetooth gamepad mode. During pairing, the popup shows pairing instructions and any newly paired devices. Go **Back** to see your existing devices.
 
 For a recurring startup issue, open **Diagnostics → Bluetooth event log** below **Bluetooth HID** and choose **Copy log** or **Export .txt**. The report includes timestamped radio changes, startup attempts, Android’s registration response and callback, cleanup results and host connection states. Droidoller saves the most recent 120 events locally as they happen, and the log panel updates only while Diagnostics is open. Exports include the phone model and Android version. Host names, Bluetooth addresses and controller input are excluded.
 
@@ -77,7 +77,7 @@ For a recurring startup issue, open **Diagnostics → Bluetooth event log** belo
 | --- | --- |
 | Wi-Fi shows **Listening** with no subscription | Check the [Wi-Fi troubleshooting guide](dsu.md#network-troubleshooting), including **System Settings → Privacy & Security → Local Network** for the client or for Terminal when running a bridge or diagnostic tool. |
 | Wi-Fi is subscribed but the game shows no input | Enter **Play** on the phone and verify the emulator’s player and button mappings. Try the [Python DSU test](other-hosts.md#test-dsu-without-an-emulator) to confirm that buttons and axes reach the Mac. |
-| The phone disconnects after an app switch or a lock | Android may release Bluetooth gamepad mode in the background. Open Droidoller again with **Automatically reconnect** enabled. If the Mac is asleep or the attempt times out, wake it and choose it under **Play → Bluetooth → Choose device**. |
+| The phone disconnects after an app switch or a lock | Android may release Bluetooth gamepad mode in the background. Open Droidoller again with **Automatically reconnect** enabled. If the Mac is asleep or the attempt times out, wake it and choose it under **Play → Bluetooth → Manage**. |
 | The phone pairs but the game omits it | Confirm **Bluetooth connected** on the phone. In OpenJoystickDriver, use **Open Input Test**, then select the virtual Xbox controller in the game. For SDL-based software, the [SDL mapping helper](#sdl-mapping-helper) can confirm the device and mapping. |
-| Input works but there is no rumble | Use **Test vibration** in Droidoller’s Feedback settings to check the phone motor. In Bluetooth mode, use OpenJoystickDriver’s **Test Rumble** and compare the phone’s **Diagnostics → Bluetooth HID → Nonzero rumble reports** before and after the test. For the Wi-Fi bridge, look for **Phone accepts game rumble** in Terminal and the DSU report count on Android. A flat count during an isolated test means no active motor report reached the phone during that test. |
+| Input works but there is no rumble | Use **Test vibration** in **Settings → Controller → Game rumble** to check the phone motor. In Bluetooth mode, use OpenJoystickDriver’s **Test Rumble** and compare the phone’s **Diagnostics → Bluetooth HID → Nonzero rumble reports** before and after the test. For the Wi-Fi bridge, look for **Phone accepts game rumble** in Terminal and the DSU report count on Android. A flat count during an isolated test means no active motor report reached the phone during that test. |
 | Astris shows **Light** | This controls LEDs on a compatible physical controller. It can stay off with the Droidoller virtual Xbox controller. **Rumble** is a separate switch. |

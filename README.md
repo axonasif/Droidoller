@@ -33,9 +33,9 @@ Droidoller supports Android 8.0 and later. Bluetooth gamepad mode needs Android 
 
 Use this with a game or runtime that accepts Droidoller as a Bluetooth HID controller. It works well with NX2Apple on macOS, based on reported use. Similar hosts that accept Bluetooth HID gamepads can use the same setup. [NX2Apple](https://github.com/LNPANDY/NX2Apple)
 
-1. On the phone, open **Play → Bluetooth** and tap **Connect via Bluetooth**. Allow **Nearby devices** if asked, then choose **Pair new device**.
+1. On the phone, open **Play → Bluetooth → Manage** and tap **Start Bluetooth**. Allow **Nearby devices** if asked, then choose **Pair new device**.
 2. Pair the phone in the other device’s Bluetooth settings. If Droidoller still shows the device picker after pairing, choose the device there.
-3. Once Droidoller shows the connected device, tap **Play** and select the controller in the game or runtime. Use **Reconnect & play** for a recent device or **Change device** to switch.
+3. Once Droidoller shows the connected device, tap **Play** and select the controller in the game or runtime. Open **Manage** to switch to another device.
 
 [Direct Bluetooth setup on macOS](docs/macos.md#direct-bluetooth-gamepad) · [Windows and Linux](docs/other-hosts.md#regular-games-on-windows-and-linux)
 
@@ -61,7 +61,7 @@ Use this when your emulator accepts full DSU controller input, as in Cemu, Dolph
 
 ![Droidoller’s Play screen with connection controls and an interactive profile preview](docs/screenshots/play.png)
 
-Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it, and use **Settings → Feedback** to adjust game rumble, touch haptics or volume button mappings.
+Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it, and use **Settings → Controller** to adjust game rumble, touch haptics or volume button mappings.
 
 - [Profiles, button gestures, macros, combined racing sticks and tilt calibration](docs/controller.md)
 - [Other connection methods, including the Wi-Fi virtual gamepad bridge and SDL mapping](docs/macos.md#other-macos-methods)

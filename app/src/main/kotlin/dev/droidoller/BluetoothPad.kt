@@ -38,6 +38,8 @@ internal data class BluetoothStatus(
     val canRecoverRegistration get() = (state == BluetoothState.OFF || state == BluetoothState.ERROR) &&
         startupFailure == HidStartupFailure.REGISTRATION_TIMEOUT
 
+    fun devicesPairedSince(previousAddresses: Set<String>) = paired.filter { it.address !in previousAddresses }
+
     fun withHosts(paired: List<BluetoothHost>, recentAddresses: List<String>): BluetoothStatus {
         val byAddress = paired.associateBy { it.address }
         return copy(paired = paired, recent = recentAddresses.mapNotNull(byAddress::get))
@@ -73,6 +75,7 @@ internal class BluetoothPad(
     private var status = BluetoothStatus()
     private val reconnect = BluetoothReconnect(recentHosts, saveRecent)
     private var foreground = false
+    private var pairing = false
     private val recovery = HidStartupRecovery()
     private var restartPending = false
     @Volatile var registrationWindowFocused = false
@@ -149,7 +152,10 @@ internal class BluetoothPad(
 
     fun disconnectHost() = enqueue { session?.disconnectHost() }
 
-    fun preparePairing() = enqueue { session?.preparePairing() }
+    fun setPairing(active: Boolean) = enqueue {
+        pairing = active
+        if (active) session?.preparePairing()
+    }
 
     fun setPlaying(enabled: Boolean) {
         if (playing == enabled) return
@@ -211,6 +217,7 @@ internal class BluetoothPad(
 
     private fun shutdown(keepLastError: Boolean = false) {
         foreground = false
+        pairing = false
         cancelRestart()
         stopOnWorker(if (keepLastError) BluetoothStatus(error = status.error, startupFailure = status.startupFailure)
             else BluetoothStatus())
@@ -417,7 +424,10 @@ internal class BluetoothPad(
                 releasing = null
                 queue.removeCallbacks(releaseTimeout)
                 val next = selection.target
-                if (next == null) ready() else requestConnection(next)
+                if (next == null) {
+                    if (pairing) selection.allowConnections()
+                    ready()
+                } else requestConnection(next)
                 return
             }
             val failed = if (wasConnected) null else peer.host()
@@ -447,7 +457,7 @@ internal class BluetoothPad(
         }
 
         fun maybeReconnect() {
-            if (!foreground || status.state != BluetoothState.READY || !selection.allowsAutomaticConnection) return
+            if (pairing || !foreground || status.state != BluetoothState.READY || !selection.allowsAutomaticConnection) return
             reconnect.target(status.paired.map { it.address })?.let(::requestConnection)
         }
 
@@ -520,7 +530,8 @@ internal class BluetoothPad(
 
         fun preparePairing() {
             reconnect.skipForSession()
-            if (releasing == null && pending == null) selection.allowConnections()
+            if (releasing != null || pending != null) disconnectHost()
+            else selection.allowConnections()
         }
 
         private fun release(peer: BluetoothDevice, next: BluetoothHost?) {

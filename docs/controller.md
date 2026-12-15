@@ -73,21 +73,21 @@ You can add a regular **L** elsewhere on the layout. Pressing that duplicate rel
 
 ### Game rumble
 
-Game rumble and touch haptics are on by default. New installs use **50%** touch intensity and **100%** game rumble. Under **Settings → Feedback**, use the separate touch and game rumble controls to tune them. **Bluetooth rumble** or **DSU rumble** appears according to the connection selected on Play. Use **Test vibration** to check the phone motor. The Wi-Fi bridge supports the optional DSU motor extension. Direct DSU game rumble from Astris remains unverified. If a DSU client checked motor support before you enabled rumble, reconnect it.
+Game rumble and touch haptics are on by default. New installs use **50%** touch intensity and **100%** game rumble. Under **Settings → Controller**, use the separate touch and game rumble controls to tune them. **Bluetooth rumble** or **DSU rumble** appears according to the connection selected on Play. Use **Test vibration** to check the phone motor. The Wi-Fi bridge supports the optional DSU motor extension. Direct DSU game rumble from Astris remains unverified. If a DSU client checked motor support before you enabled rumble, reconnect it.
 
-In **Settings → Feedback → Game rumble → Rumble playback**, **Immersive** is the default. It preserves brief peaks, combines both Bluetooth motors and frequency bands, and uses the same vibration envelope for DSU’s scalar motor signal. **Direct** uses the strongest incoming motor level and the earlier Droidoller envelope. Older settings adopt **Immersive** on upgrade. Choose **Direct** to keep the earlier behavior.
+In **Settings → Controller → Game rumble → Rumble playback**, **Immersive** is the default. It preserves brief peaks, combines both Bluetooth motors and frequency bands, and uses the same vibration envelope for DSU’s scalar motor signal. **Direct** uses the strongest incoming motor level and the earlier Droidoller envelope. Older settings adopt **Immersive** on upgrade. Choose **Direct** to keep the earlier behavior.
 
 Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** before and after reproducing a missing effect. Use the corresponding DSU counter for the Wi-Fi bridge. When the count stays flat, no active motor command reached Droidoller during that interval. **Last nonzero level** shows the strongest band in the latest positive input on a 0–255 scale. Both playback modes require the host to send the effect.
 
 ### Volume buttons and touch haptics
 
-Use **Settings → Feedback → Volume button mappings** to assign either physical key during gameplay. Droidoller sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
+Use **Settings → Controller → Volume button mappings** to assign either physical key during gameplay. Droidoller sends new button presses promptly. After merging touch and hardware inputs, it keeps brief taps visible for 35 ms and separates rapid taps on the same logical button with a 17 ms release. A button held by either source stays held until both sources release it. The D-pad follows direction changes immediately. For touch feedback, higher **Haptic intensity** settings increase pulse duration and, on supported phones, amplitude.
 
-The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Feedback → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
+The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Controller → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
 
 ### Stick feedback
 
-Open **Settings → Feedback → Stick feedback** to choose a soft click, mechanical click or firm bump and tune its intensity separately from button haptics. Try the test buttons there, then use the sticks in the editor’s **Test** mode or in gameplay.
+Open **Settings → Controller → Haptics and appearance → Stick feedback** to choose a soft click, mechanical click or firm bump and tune its intensity separately from button haptics. Try the test buttons there, then use the sticks in the editor’s **Test** mode or in gameplay.
 
 - **Floating pickup** taps when a floating stick captures your thumb.
 - **Return to center** clicks once after moving clearly away and coming back into the deadzone.

@@ -46,7 +46,9 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 internal enum class SettingsSection(val label: String) {
-    NETWORK("Network"), CONTROLLER("Controller"), FEEDBACK("Feedback"), ABOUT("About"),
+    NETWORK("Network"), CONTROLLER("Controller"), ABOUT("About"),
+    // Retain the enum value so an older saved Settings screen can open under Controller.
+    FEEDBACK("Feedback"),
 }
 
 @Composable
@@ -54,6 +56,7 @@ internal fun SettingsScreen(
     activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean,
     section: SettingsSection, onSectionChange: (SettingsSection) -> Unit,
 ) {
+    val activeSection = if (section == SettingsSection.FEEDBACK) SettingsSection.CONTROLLER else section
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1000.dp).fillMaxSize().padding(horizontal = 12.dp)) {
             Row(
@@ -61,21 +64,20 @@ internal fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                for (item in SettingsSection.entries) {
-                    SelectionChip(item.label, section == item) {
+                for (item in SettingsSection.entries.filterNot { it == SettingsSection.FEEDBACK }) {
+                    SelectionChip(item.label, activeSection == item) {
                         activity.calibrating(false)
                         onSectionChange(item)
                     }
                 }
             }
-            key(section) {
+            key(activeSection) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                 ) {
-                    when (section) {
+                    when (activeSection) {
                         SettingsSection.NETWORK -> NetworkSettings(activity, stats, addresses, wide)
-                        SettingsSection.CONTROLLER -> ControllerSettings(activity, wide)
-                        SettingsSection.FEEDBACK -> FeedbackSettings(activity, wide)
+                        SettingsSection.CONTROLLER, SettingsSection.FEEDBACK -> ControllerSettings(activity, wide)
                         SettingsSection.ABOUT -> SettingsColumns(wide, leading = {
                             PanelGroup("${stringResource(R.string.app_name)} 1.4.5") {
                                 Hint("An open-source Android touchscreen controller for full-input DSU emulators.")
@@ -170,64 +172,10 @@ private fun NetworkSettings(activity: MainActivity, stats: ServerStats, addresse
 
 @Composable
 private fun ControllerSettings(activity: MainActivity, wide: Boolean) {
-    val profile = activity.profile
-    val motion = profile.motion
-    fun set(value: MotionConfig) { activity.updateProfile(activity.profile.copy(motion = value)) }
-    SettingsColumns(wide, trailingFirstOnCompact = true, leading = {
-        PanelGroup("Active profile") {
-            Text(profile.name, style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                TextButton(onClick = { activity.show(Screen.PROFILES) }) { Text("Change profile") }
-                TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
-            }
-        }
-    }, trailing = {
-        PanelGroup("Motion and tilt steering") {
-            Choice("Motion mode", motion.mode, MotionMode.entries, {
-                when (it) {
-                    MotionMode.DISABLED -> "Disabled"
-                    MotionMode.NATIVE -> "Native DSU"
-                    MotionMode.TILT -> "Tilt steering"
-                    MotionMode.BOTH -> "Native and tilt"
-                }
-            }) { set(motion.copy(mode = it)) }
-            if (motion.mode.native && !activity.motion.fullMotion) {
-                Hint("Full native motion requires an accelerometer and gyroscope.")
-            }
-            if (motion.mode.tilt) {
-                if (!activity.motion.tiltAvailable) Hint("This phone does not provide a rotation-vector or gravity sensor.")
-                Choice("Tilt axis", motion.axis, Axis.entries, ::axisName) { set(motion.copy(axis = it)) }
-                Toggle("Invert steering", motion.inverted) { set(motion.copy(inverted = it)) }
-                Meter("Tilt range", motion.degrees, 10f..85f, "${motion.degrees.toInt()}°",
-                    { set(motion.copy(degrees = it)) })
-                Meter("Sensitivity", motion.sensitivity, .25f..3f, factor(motion.sensitivity),
-                    { set(motion.copy(sensitivity = it)) })
-                Meter("Deadzone", motion.deadzone, 0f.. .6f, percent(motion.deadzone),
-                    { set(motion.copy(deadzone = it)) })
-                Meter("Smoothing", motion.smoothing, 0f.. .9f, percent(motion.smoothing),
-                    { set(motion.copy(smoothing = it)) })
-                Hint("Hold the phone upright in your natural playing position before saving neutral.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (!activity.calibrationOpen) {
-                        TextButton(onClick = { activity.calibrating(true) }, enabled = activity.motion.tiltAvailable) {
-                            Text("Start calibration")
-                        }
-                    } else {
-                        TextButton(onClick = activity::calibrate) { Text("Save neutral") }
-                        TextButton(onClick = { activity.calibrating(false) }) { Text("Done") }
-                    }
-                    TextButton(onClick = { activity.motion.reset(); activity.inform("Tilt neutral reset.") }) {
-                        Text("Reset neutral")
-                    }
-                }
-            }
-        }
-    })
-}
-
-@Composable
-private fun FeedbackSettings(activity: MainActivity, wide: Boolean) {
+    val motion = activity.profile.motion
     val settings = activity.settings
+    fun setMotion(value: MotionConfig) = activity.updateProfile(activity.profile.copy(motion = value))
+
     SettingsColumns(wide, trailingFirstOnCompact = true, leading = {
         PanelGroup("Volume button mappings") {
             val options = listOf(null) + Button.entries
@@ -235,49 +183,6 @@ private fun FeedbackSettings(activity: MainActivity, wide: Boolean) {
             Choice("Volume up", settings.volumeUp, options, label) { activity.applySettings(settings.copy(volumeUp = it)) }
             Choice("Volume down", settings.volumeDown, options, label) { activity.applySettings(settings.copy(volumeDown = it)) }
             Hint("Volume mappings apply only while playing.")
-        }
-    }, trailing = {
-        PanelGroup("Stick feedback") {
-            val feedback = settings.stickFeedback
-            fun set(value: StickFeedbackSettings) = activity.applySettings(settings.copy(stickFeedback = value))
-            Toggle("Stick haptics", feedback.enabled) { set(feedback.copy(enabled = it)) }
-            if (feedback.enabled) {
-                if (!settings.haptics) Hint("Turn on Touch haptics to feel the stick cues.")
-                Choice("Stick feel", feedback.feel, StickFeel.entries, { it.label }) { set(feedback.copy(feel = it)) }
-                Meter("Stick intensity", feedback.strength, .05f..1f, percent(feedback.strength),
-                    { set(feedback.copy(strength = it)) })
-                Toggle("Floating pickup", feedback.pickup) { set(feedback.copy(pickup = it)) }
-                Toggle("Return to center", feedback.center) { set(feedback.copy(center = it)) }
-                Toggle("Full analog output", feedback.edge) { set(feedback.copy(edge = it)) }
-                Toggle("Straight steering in combined mode", feedback.straight) { set(feedback.copy(straight = it)) }
-                if (activity.canVibrate && settings.haptics) FlowRow {
-                    for (cue in StickCue.entries) {
-                        TextButton(onClick = { activity.stickHaptic(cue, preview = true) }) { Text("Test ${cue.label.lowercase()}") }
-                    }
-                }
-            }
-            Toggle("Visual center flash", feedback.visualCenter) { set(feedback.copy(visualCenter = it)) }
-        }
-        PanelGroup("Haptics and appearance") {
-            Toggle("Touch haptics", settings.haptics) { activity.applySettings(settings.copy(haptics = it)) }
-            if (settings.haptics) {
-                Meter("Haptic intensity", settings.hapticStrength, .05f..1f, percent(settings.hapticStrength),
-                    { activity.applySettings(settings.copy(hapticStrength = it)) })
-                if (activity.canVibrate) {
-                    SectionTitle("Test touch haptics")
-                    FlowRow {
-                        for (button in listOf(Button.EAST, Button.SOUTH, Button.NORTH, Button.WEST, Button.R, Button.ZR, Button.UP)) {
-                            TextButton(onClick = { activity.haptic(HapticStyle.forButton(button)) }) {
-                                Text(if (button == Button.UP) "D-pad" else button.label(activity.profile.labels))
-                            }
-                        }
-                    }
-                }
-            }
-            Toggle("Press animations", settings.animations) { activity.applySettings(settings.copy(animations = it)) }
-            Meter("Gameplay brightness", settings.brightness, 0f..1f,
-                if (settings.brightness == 0f) "System" else percent(settings.brightness),
-                { activity.applySettings(settings.copy(brightness = if (it < .02f) 0f else it)) })
         }
         PanelGroup("Game rumble") {
             if (activity.canVibrate) {
@@ -303,10 +208,93 @@ private fun FeedbackSettings(activity: MainActivity, wide: Boolean) {
                 Hint("This device has no vibration motor.")
             }
         }
-        TextButton(onClick = { activity.applySettings(Settings()); activity.inform("App settings restored.") }) {
-            Text("Reset app settings")
+    }, trailing = {
+        PanelGroup("Motion and tilt steering") {
+            Choice("Motion mode", motion.mode, MotionMode.entries, {
+                when (it) {
+                    MotionMode.DISABLED -> "Disabled"
+                    MotionMode.NATIVE -> "Native DSU"
+                    MotionMode.TILT -> "Tilt steering"
+                    MotionMode.BOTH -> "Native and tilt"
+                }
+            }) { setMotion(motion.copy(mode = it)) }
+            if (motion.mode.native && !activity.motion.fullMotion) {
+                Hint("Full native motion requires an accelerometer and gyroscope.")
+            }
+            if (motion.mode.tilt) {
+                if (!activity.motion.tiltAvailable) Hint("This phone does not provide a rotation-vector or gravity sensor.")
+                Choice("Tilt axis", motion.axis, Axis.entries, ::axisName) { setMotion(motion.copy(axis = it)) }
+                Toggle("Invert steering", motion.inverted) { setMotion(motion.copy(inverted = it)) }
+                Meter("Tilt range", motion.degrees, 10f..85f, "${motion.degrees.toInt()}°",
+                    { setMotion(motion.copy(degrees = it)) })
+                Meter("Sensitivity", motion.sensitivity, .25f..3f, factor(motion.sensitivity),
+                    { setMotion(motion.copy(sensitivity = it)) })
+                Meter("Deadzone", motion.deadzone, 0f.. .6f, percent(motion.deadzone),
+                    { setMotion(motion.copy(deadzone = it)) })
+                Meter("Smoothing", motion.smoothing, 0f.. .9f, percent(motion.smoothing),
+                    { setMotion(motion.copy(smoothing = it)) })
+                Hint("Hold the phone upright in your natural playing position before saving neutral.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (!activity.calibrationOpen) {
+                        TextButton(onClick = { activity.calibrating(true) }, enabled = activity.motion.tiltAvailable) {
+                            Text("Start calibration")
+                        }
+                    } else {
+                        TextButton(onClick = activity::calibrate) { Text("Save neutral") }
+                        TextButton(onClick = { activity.calibrating(false) }) { Text("Done") }
+                    }
+                    TextButton(onClick = { activity.motion.reset(); activity.inform("Tilt neutral reset.") }) {
+                        Text("Reset neutral")
+                    }
+                }
+            }
+        }
+        PanelGroup("Haptics and appearance") {
+            Toggle("Touch haptics", settings.haptics) { activity.applySettings(settings.copy(haptics = it)) }
+            if (settings.haptics) {
+                Meter("Haptic intensity", settings.hapticStrength, .05f..1f, percent(settings.hapticStrength),
+                    { activity.applySettings(settings.copy(hapticStrength = it)) })
+                if (activity.canVibrate) {
+                    SectionTitle("Test touch haptics")
+                    FlowRow {
+                        for (button in listOf(Button.EAST, Button.SOUTH, Button.NORTH, Button.WEST, Button.R, Button.ZR, Button.UP)) {
+                            TextButton(onClick = { activity.haptic(HapticStyle.forButton(button)) }) {
+                                Text(if (button == Button.UP) "D-pad" else button.label(activity.profile.labels))
+                            }
+                        }
+                    }
+                }
+            }
+            Toggle("Press animations", settings.animations) { activity.applySettings(settings.copy(animations = it)) }
+            Meter("Gameplay brightness", settings.brightness, 0f..1f,
+                if (settings.brightness == 0f) "System" else percent(settings.brightness),
+                { activity.applySettings(settings.copy(brightness = if (it < .02f) 0f else it)) })
+            HorizontalDivider(color = Line)
+            SectionTitle("Stick feedback")
+            val feedback = settings.stickFeedback
+            fun set(value: StickFeedbackSettings) = activity.applySettings(settings.copy(stickFeedback = value))
+            Toggle("Stick haptics", feedback.enabled) { set(feedback.copy(enabled = it)) }
+            if (feedback.enabled) {
+                if (!settings.haptics) Hint("Turn on Touch haptics to feel the stick cues.")
+                Choice("Stick feel", feedback.feel, StickFeel.entries, { it.label }) { set(feedback.copy(feel = it)) }
+                Meter("Stick intensity", feedback.strength, .05f..1f, percent(feedback.strength),
+                    { set(feedback.copy(strength = it)) })
+                Toggle("Floating pickup", feedback.pickup) { set(feedback.copy(pickup = it)) }
+                Toggle("Return to center", feedback.center) { set(feedback.copy(center = it)) }
+                Toggle("Full analog output", feedback.edge) { set(feedback.copy(edge = it)) }
+                Toggle("Straight steering in combined mode", feedback.straight) { set(feedback.copy(straight = it)) }
+                if (activity.canVibrate && settings.haptics) FlowRow {
+                    for (cue in StickCue.entries) {
+                        TextButton(onClick = { activity.stickHaptic(cue, preview = true) }) { Text("Test ${cue.label.lowercase()}") }
+                    }
+                }
+            }
+            Toggle("Visual center flash", feedback.visualCenter) { set(feedback.copy(visualCenter = it)) }
         }
     })
+    TextButton(onClick = { activity.applySettings(Settings()); activity.inform("App settings restored.") }) {
+        Text("Reset app settings")
+    }
 }
 
 @Composable

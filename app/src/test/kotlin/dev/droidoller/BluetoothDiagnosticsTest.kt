@@ -81,6 +81,18 @@ class BluetoothDiagnosticsTest {
         assertFalse(BluetoothStatus(BluetoothState.ERROR).canManageHosts)
     }
 
+    @Test fun pairingShowsOnlyDevicesAddedSinceDiscoveryStarted() {
+        val previous = BluetoothHost("00:00:00:00:00:01", "Existing device")
+        val recent = BluetoothHost("00:00:00:00:00:02", "Recent device")
+        val newHost = BluetoothHost("00:00:00:00:00:03", "New device")
+        val existingAddresses = setOf(previous.address, recent.address)
+        val status = BluetoothStatus(BluetoothState.READY).withHosts(listOf(previous, recent), listOf(recent.address))
+        assertTrue(status.devicesPairedSince(existingAddresses).isEmpty())
+
+        val refreshed = status.withHosts(listOf(previous.copy(name = "Renamed"), newHost), listOf(recent.address))
+        assertEquals(listOf(newHost), refreshed.devicesPairedSince(existingAddresses))
+    }
+
     @Test fun journalKeepsTheNewestEventsAcrossRelaunchAndMirrorsOneLinePerEvent() {
         var saved = ""
         var mirrored = ""
