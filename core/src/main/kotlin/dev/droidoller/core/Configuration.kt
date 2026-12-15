@@ -47,32 +47,6 @@ object Configuration {
         return profiles.ifEmpty { Presets.profiles }
     }
 
-    fun legacyVolumeKeys(source: String): Map<VolumeKey, Button> {
-        val settings = runCatching { document(source) }.getOrElse { return emptyMap() }
-        return buildMap {
-            optionalButton(settings.optString("volumeUp"))?.let { put(VolumeKey.UP, it) }
-            optionalButton(settings.optString("volumeDown"))?.let { put(VolumeKey.DOWN, it) }
-        }
-    }
-
-    fun migrateVolumeKeys(profile: Profile, legacy: Map<VolumeKey, Button>): Profile {
-        val controls = profile.controls.toMutableList()
-        for ((key, button) in legacy) {
-            if (controls.any { key in it.volumeKeys }) continue
-            val index = controls.indexOfFirst {
-                it.kind == ControlKind.BUTTON && it.button == button && it.macro == null && !it.tapToHold
-            }
-            if (index >= 0) {
-                val control = controls[index]
-                controls[index] = control.copy(volumeKeys = control.volumeKeys + key)
-            } else if (controls.size < MAX_CONTROLS) {
-                controls.add(Control(newId(), ControlKind.BUTTON, .5f, .5f, .09f,
-                    button = button, hidden = true, volumeKeys = setOf(key)))
-            }
-        }
-        return profile.copy(controls = controls)
-    }
-
     fun encodeSettings(s: Settings) = JSONObject()
         .put("schema", 1).put("port", s.port).put("rate", s.rate)
         .put("haptics", s.haptics).put("hapticStrength", s.hapticStrength.toDouble())
@@ -125,7 +99,6 @@ object Configuration {
         )
     }
 
-    private fun optionalButton(value: String) = Button.entries.firstOrNull { it.name == value }
     private fun Double.valid(min: Float, max: Float, default: Float) =
         takeIf { isFinite() && toFloat() in min..max }?.toFloat() ?: default
 

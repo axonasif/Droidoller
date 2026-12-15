@@ -81,7 +81,7 @@ Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** befor
 
 ### Volume buttons and touch haptics
 
-In **Edit layout**, select a button and open **Settings → Selected control → Button actions → Volume key**. Assign Volume up, Volume down, or both in that profile. The button shows the assignment under its label. If a key is shared, its button settings show how many other controls it activates. An unassigned key adjusts system volume. Existing app-wide mappings are moved to matching regular buttons in saved profiles or to hidden key-only buttons when there is room.
+In **Edit layout**, select a button and open **Settings → Selected control → Button actions → Volume key**. Assign Volume up, Volume down, or both in that profile. The button shows the assignment under its label. If a key is shared, its button settings show how many other controls it activates. An unassigned key adjusts system volume.
 
 Droidoller keeps brief taps visible for 35 ms and separates rapid presses of the same logical button with a 17 ms release. Independent sources that hold a button keep it active until they release it. For touch feedback, higher **Haptic intensity** increases pulse duration and, on supported phones, amplitude.
 
