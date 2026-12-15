@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
     private var bluetoothWanted = false
     private var bluetoothEnablePrompt = false
     private var manualBluetoothStart = false
+    internal var bluetoothRecoveryStep by mutableStateOf<BluetoothRecoveryStep?>(null)
+        private set
     private lateinit var identity: Identity
     private var bluetooth: BluetoothPad? = null
     internal var bluetoothStatus by mutableStateOf(BluetoothStatus())
@@ -160,6 +162,9 @@ class MainActivity : ComponentActivity() {
     private val bluetoothDiscoverability = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode > 0) message = "Open Bluetooth settings on your Mac and pair with this phone."
     }
+    private val bluetoothRecoverySettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        advanceBluetoothRecovery()
+    }
     private val bluetoothRadio = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
@@ -206,6 +211,7 @@ class MainActivity : ComponentActivity() {
         server.rumbleEnabled = settings.gameRumble && canVibrate
         serverWanted = savedInstanceState?.getBoolean("serverWanted") == true
         bluetoothWanted = savedInstanceState?.getBoolean("bluetoothWanted") == true
+        bluetoothRecoveryStep = BluetoothRecoveryStep.entries.firstOrNull { it.name == savedInstanceState?.getString("bluetoothRecoveryStep") }
         if (bluetoothMode && bluetoothWanted && savedInstanceState?.getBoolean("bluetoothGame") == true) {
             screen = Screen.GAME
             guideOpen = shouldShowGuide() || (savedInstanceState.getBoolean("guideOpen") && hasGuide())
@@ -229,6 +235,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("bluetoothWanted", bluetoothWanted)
         outState.putBoolean("bluetoothGame", bluetoothMode && screen == Screen.GAME)
         outState.putBoolean("guideOpen", guideOpen)
+        outState.putString("bluetoothRecoveryStep", bluetoothRecoveryStep?.name)
         super.onSaveInstanceState(outState)
     }
 
@@ -243,6 +250,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        finishBluetoothRecoveryWhenFocused()
         if (bluetoothMode && bluetoothWanted && !bluetoothEnablePrompt) resumeBluetooth()
         updateBluetoothInput()
         refreshBluetoothHosts()
@@ -282,6 +290,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.registrationWindowFocused = hasFocus && resumed
         if (!hasFocus) clearGameInput() else {
             updateWindow()
+            finishBluetoothRecoveryWhenFocused()
             resumeBluetooth()
         }
         updateBluetoothInput()
@@ -336,11 +345,8 @@ class MainActivity : ComponentActivity() {
 
     internal fun setGuideOpen(open: Boolean) {
         if (guideOpen == open || (open && !hasGuide())) return
-        clearGameInput()
         guideOpen = open
         if (!open) storage.markGuideSeen(profile.id)
-        updateBluetoothInput()
-        updateMotion()
     }
 
     fun play() {
@@ -407,7 +413,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resumeBluetooth() {
-        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || !resumed || !hasWindowFocus() ||
+        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || bluetoothRecoveryStep != null || !resumed || !hasWindowFocus() ||
             Build.VERSION.SDK_INT < 28 || bluetoothAdapterState() != BluetoothAdapter.STATE_ON) return
         if (bluetooth == null) {
             val store = storage
@@ -433,6 +439,7 @@ class MainActivity : ComponentActivity() {
         if (bluetoothWanted) bluetoothJournal.record("Stop Bluetooth requested")
         bluetoothWanted = false
         manualBluetoothStart = false
+        bluetoothRecoveryStep = null
         clearGameInput()
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop()
     }
@@ -443,6 +450,61 @@ class MainActivity : ComponentActivity() {
         } catch (_: android.content.ActivityNotFoundException) {
             inform("Open Bluetooth in Android Settings.")
         }
+    }
+
+    internal fun startBluetoothRecovery() {
+        if (!bluetoothMode || !bluetoothStatus.canRecoverRegistration) return
+        bluetoothWanted = false
+        manualBluetoothStart = false
+        bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
+        advanceBluetoothRecovery()
+    }
+
+    internal fun cancelBluetoothRecovery() {
+        bluetoothRecoveryStep = null
+    }
+
+    internal fun openBluetoothRecoverySettings() {
+        val step = bluetoothRecoveryStep ?: return
+        val destinations = if (step == BluetoothRecoveryStep.TURN_OFF_RADIO) {
+            listOf(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)
+        } else {
+            // Some Settings apps do not expose the scanning page to third-party apps.
+            listOf("android.settings.LOCATION_SCANNING_SETTINGS", AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS)
+        }
+        for (action in destinations) {
+            val opened = runCatching { bluetoothRecoverySettings.launch(Intent(action)) }.isSuccess
+            if (opened) return
+        }
+        inform("Open Android Settings to change Bluetooth or Bluetooth scanning, then return here.")
+    }
+
+    internal fun advanceBluetoothRecovery(confirmUnknownScanning: Boolean = false) {
+        val step = bluetoothRecoveryStep ?: return
+        val off = bluetoothAdapterState() == BluetoothAdapter.STATE_OFF
+        val scanning = runCatching {
+            when (AndroidSettings.Global.getInt(contentResolver, "ble_scan_always_enabled", -1)) {
+                0 -> false
+                1 -> true
+                else -> null
+            }
+        }.getOrNull()
+        val next = step.afterSettings(off, scanning)
+        bluetoothRecoveryStep = if (confirmUnknownScanning && next == BluetoothRecoveryStep.CONFIRM_SCANNING) {
+            BluetoothRecoveryStep.ENABLE_RADIO
+        } else next
+        bluetoothJournal.record("Bluetooth recovery checked: radio off=$off; scanning=${scanning ?: "unknown"}; next=$bluetoothRecoveryStep")
+        finishBluetoothRecoveryWhenFocused()
+    }
+
+    private fun finishBluetoothRecoveryWhenFocused() {
+        if (bluetoothRecoveryStep != BluetoothRecoveryStep.ENABLE_RADIO || !resumed || !hasWindowFocus()) return
+        if (bluetoothAdapterState() != BluetoothAdapter.STATE_OFF) {
+            bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
+            return
+        }
+        bluetoothRecoveryStep = null
+        startBluetooth()
     }
 
     @Suppress("DEPRECATION")
@@ -516,7 +578,6 @@ class MainActivity : ComponentActivity() {
         selected = id
         if (screen == Screen.GAME) guideOpen = shouldShowGuide()
         saveProfiles()
-        updateBluetoothInput()
     }
 
     fun updateProfile(value: Profile) {
@@ -550,9 +611,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveProfiles() {
-        clearGameInput()
-        input.setProfile(profile)
+        clearGameInput(profile)
         storage.saveProfiles(profiles, selected)
+        updateBluetoothInput()
         updateMotion()
     }
 
@@ -625,17 +686,17 @@ class MainActivity : ComponentActivity() {
         if (gameRumble.clear()) phoneVibrator.cancel()
     }
 
-    private fun clearGameInput() {
+    private fun clearGameInput(nextProfile: Profile? = null) {
         inputHandoff.clear()
         stopGameRumble()
         input.frame {
             volumeButtons.clear()
-            pointers.cancel()
+            if (nextProfile == null) pointers.cancel() else pointers.setProfile(nextProfile)
         }
         if (bluetoothMode && Build.VERSION.SDK_INT >= 28) bluetooth?.flushInput()
     }
 
-    private fun isGameInputActive() = resumed && screen == Screen.GAME && !guideOpen && hasWindowFocus() && gameTransportReady
+    private fun isGameInputActive() = resumed && screen == Screen.GAME && hasWindowFocus() && gameTransportReady
 
     private fun updateBluetoothInput() {
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.setPlaying(bluetoothMode && isGameInputActive())
@@ -648,7 +709,7 @@ class MainActivity : ComponentActivity() {
             current.copy(motion = current.motion.copy(mode = mode))
         } else current
         motion.configure(motionProfile, resumed && hasWindowFocus() &&
-            (screen == Screen.GAME && !guideOpen && gameTransportReady || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
+            (screen == Screen.GAME && gameTransportReady || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
     }
 
     private fun updateWindow() {

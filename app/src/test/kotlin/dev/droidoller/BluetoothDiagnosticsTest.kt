@@ -36,12 +36,30 @@ class BluetoothDiagnosticsTest {
         assertNull(BluetoothStatus(BluetoothState.CONNECTED).retainingRetryErrorFrom(hostRetry).error)
     }
 
-    @Test fun restartAdviceAppearsForAnUnconfirmedRegistrationAfterRetries() {
+    @Test fun guidedRecoveryPrecedesRestartAfterAnUnconfirmedRegistration() {
         val timeout = HidStartupFailure.REGISTRATION_TIMEOUT
         assertEquals("Android did not confirm Bluetooth gamepad registration.", timeout.message)
-        assertTrue(timeout.terminalMessage.endsWith("Restart your phone, then try Bluetooth again."))
+        assertTrue(timeout.terminalMessage.endsWith("Try Fix Bluetooth. Restart your phone if recovery fails."))
+        assertTrue(BluetoothStatus(BluetoothState.ERROR, startupFailure = timeout).canRecoverRegistration)
+        assertTrue(BluetoothStatus(BluetoothState.OFF, startupFailure = timeout).canRecoverRegistration)
+        assertFalse(BluetoothStatus(BluetoothState.STARTING, startupFailure = timeout).canRecoverRegistration)
         assertEquals(HidStartupFailure.PERMISSION.message, HidStartupFailure.PERMISSION.terminalMessage)
         assertEquals(HidStartupFailure.REGISTRATION_REJECTED.message, HidStartupFailure.REGISTRATION_REJECTED.terminalMessage)
+    }
+
+    @Test fun guidedRecoveryEnablesTheRadioOnlyAfterCheckingBothSettings() {
+        val off = BluetoothRecoveryStep.TURN_OFF_RADIO
+        val scan = BluetoothRecoveryStep.DISABLE_SCANNING
+        val confirm = BluetoothRecoveryStep.CONFIRM_SCANNING
+        val enable = BluetoothRecoveryStep.ENABLE_RADIO
+        assertEquals(off, off.afterSettings(radioOff = false, scanning = false))
+        assertEquals(scan, off.afterSettings(radioOff = true, scanning = true))
+        assertEquals(scan, off.afterSettings(radioOff = true, scanning = null))
+        assertEquals(scan, scan.afterSettings(radioOff = true, scanning = true))
+        assertEquals(confirm, scan.afterSettings(radioOff = true, scanning = null))
+        assertEquals(off, confirm.afterSettings(radioOff = false, scanning = null))
+        assertEquals(enable, scan.afterSettings(radioOff = true, scanning = false))
+        assertEquals(enable, off.afterSettings(radioOff = true, scanning = false))
     }
 
     @Test fun hostManagementStaysAvailableDuringReconnectAndWhileConnected() {

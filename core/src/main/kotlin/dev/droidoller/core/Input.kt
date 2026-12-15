@@ -561,11 +561,19 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
     }
 
     fun cancel() {
+        replaceProfile(null)
+    }
+
+    fun setProfile(profile: Profile) {
+        replaceProfile(profile)
+    }
+
+    private fun replaceProfile(profile: Profile?) {
         pendingStickCue = null
         input.frame {
             touches.clear()
             macros.cancelAll()
-            input.clear()
+            if (profile == null) input.clear() else input.setProfile(profile)
         }
     }
 }

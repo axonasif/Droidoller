@@ -30,8 +30,11 @@ internal data class BluetoothStatus(
     val error: String? = null,
     val paired: List<BluetoothHost> = emptyList(),
     val recent: List<BluetoothHost> = emptyList(),
+    val startupFailure: HidStartupFailure? = null,
 ) {
     val canManageHosts get() = state in BluetoothState.READY..BluetoothState.CONNECTED
+    val canRecoverRegistration get() = (state == BluetoothState.OFF || state == BluetoothState.ERROR) &&
+        startupFailure == HidStartupFailure.REGISTRATION_TIMEOUT
 
     fun withHosts(paired: List<BluetoothHost>, recentAddresses: List<String>): BluetoothStatus {
         val byAddress = paired.associateBy { it.address }
@@ -205,7 +208,8 @@ internal class BluetoothPad(
     private fun shutdown(keepLastError: Boolean = false) {
         foreground = false
         cancelRestart()
-        stopOnWorker(BluetoothStatus(error = if (keepLastError) status.error else null))
+        stopOnWorker(if (keepLastError) BluetoothStatus(error = status.error, startupFailure = status.startupFailure)
+            else BluetoothStatus())
     }
 
     private fun cancelRestart() {
@@ -218,7 +222,7 @@ internal class BluetoothPad(
         playing = false
         val delay = if (foreground) recovery.nextDelay(failure) else null
         if (delay == null) {
-            stopOnWorker(BluetoothStatus(BluetoothState.ERROR, error = failure.terminalMessage))
+            stopOnWorker(BluetoothStatus(BluetoothState.ERROR, error = failure.terminalMessage, startupFailure = failure))
             return
         }
         stopOnWorker(BluetoothStatus(BluetoothState.STARTING, error = failure.message))

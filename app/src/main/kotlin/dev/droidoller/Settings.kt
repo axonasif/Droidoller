@@ -433,6 +433,9 @@ private fun BluetoothEventLog(activity: MainActivity) {
                 writer.launch("droidoller-bluetooth-log.txt")
             }) { Text("Export .txt") }
             TextButton(onClick = { fullLog = true }, enabled = entries.isNotEmpty()) { Text("View full log") }
+            if (activity.bluetoothMode && activity.bluetoothStatus.canRecoverRegistration) {
+                TextButton(onClick = activity::startBluetoothRecovery) { Text("Fix Bluetooth") }
+            }
             if (activity.bluetoothMode && activity.bluetoothStatus.state == BluetoothState.ERROR) {
                 TextButton(onClick = activity::startBluetooth) { Text("Retry Bluetooth") }
             }

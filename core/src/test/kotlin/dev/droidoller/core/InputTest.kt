@@ -7,6 +7,25 @@ import kotlin.math.sqrt
 private const val TOLERANCE = .0001f
 
 class InputTest {
+    @Test fun switchingProfilesReleasesOldTouchesAndUsesNewMappingOnFirstPress() {
+        val control = Control("shared", ControlKind.BUTTON, .25f, .5f, .10f, button = Button.EAST)
+        val first = Presets.baseline("standard").copy(controls = listOf(control))
+        val nextControl = control.copy(x = .75f, button = Button.SOUTH, description = "Brake")
+        val next = first.copy(id = "race", controls = listOf(nextControl))
+        val clock = TestInputScheduler()
+        val input = InputState(first, clock, { clock.now })
+        val router = PointerRouter(input, clock)
+        assertEquals(control, router.down(1, 200f, 250f, 1f, 800f, 500f))
+        assertTrue(input.snapshot.pressed(Button.EAST))
+
+        router.setProfile(next)
+        assertEquals(0, input.snapshot.buttons)
+        assertFalse(router.isTracking(1))
+        assertEquals(nextControl, router.down(1, 600f, 250f, 1f, 800f, 500f))
+        assertTrue(input.snapshot.pressed(Button.SOUTH))
+        assertFalse(input.snapshot.pressed(Button.EAST))
+    }
+
     @Test fun duplicateButtonsKeepIndependentPressureAndDigitalSources() {
         val input = InputState(Presets.baseline("standard"))
         input.button("touch-a", Button.ZR, 90)

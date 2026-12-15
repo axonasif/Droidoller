@@ -49,7 +49,7 @@ Switch between **Edit** and **Test** on the same canvas to try unsaved changes a
 
 ### First-play control guide
 
-Select any control and enter optional text in **Settings → Selected control → What this control does**. For example, leave the visible label as **L** and write “Trail a shell behind the kart for defense.” Guides highlight one annotated control at a time on the actual layout. Touch input pauses while the guide is open.
+Select any control and enter optional text in **Settings → Selected control → What this control does**. For example, leave the visible label as **L** and write “Trail a shell behind the kart for defense.” Guides highlight one annotated control at a time on the actual layout. The guide appears above the controller, and the controls remain active.
 
 Profiles with descriptions open the guide the first time you play them. Choose **Done** or **Skip** to dismiss it. Open **Guide** in the gameplay header to see it again. You can turn off **Show control guide on first play** under the editor’s **Settings → Layout**. Descriptions are included in profile exports, and an imported profile starts with its own guide history.
 

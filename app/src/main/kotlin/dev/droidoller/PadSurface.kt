@@ -165,10 +165,9 @@ class PadSurface(context: Context) : View(context) {
             }
             val fade = pressedAmount(control, pressed, now)
             val opacity = if (control.hidden) .22f else control.opacity
-            val visibleOpacity = if (guideHighlight != null && guideHighlight != control.id) opacity * .30f else opacity
-            val layer = if (visibleOpacity < .99f) canvas.saveLayerAlpha(
+            val layer = if (opacity < .99f) canvas.saveLayerAlpha(
                 drawX - bounds.radius * 2f, drawY - bounds.radius * 2f,
-                drawX + bounds.radius * 2f, drawY + bounds.radius * 2f, (visibleOpacity * 255).toInt(),
+                drawX + bounds.radius * 2f, drawY + bounds.radius * 2f, (opacity * 255).toInt(),
             ) else -1
             when (control.kind) {
                 ControlKind.BUTTON -> drawButton(canvas, bounds, control, layout, fade)

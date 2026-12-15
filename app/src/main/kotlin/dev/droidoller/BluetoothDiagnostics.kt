@@ -41,7 +41,18 @@ internal enum class HidStartupFailure(val message: String, val retryable: Boolea
     PERMISSION("Allow Nearby devices to use Bluetooth gamepad mode.", retryable = false);
 
     val terminalMessage: String
-        get() = if (this == REGISTRATION_TIMEOUT) "$message Restart your phone, then try Bluetooth again." else message
+        get() = if (this == REGISTRATION_TIMEOUT) "$message Try Fix Bluetooth. Restart your phone if recovery fails." else message
+}
+
+internal enum class BluetoothRecoveryStep {
+    TURN_OFF_RADIO, DISABLE_SCANNING, CONFIRM_SCANNING, ENABLE_RADIO;
+
+    fun afterSettings(radioOff: Boolean, scanning: Boolean?): BluetoothRecoveryStep = when {
+        !radioOff -> TURN_OFF_RADIO
+        scanning == false -> ENABLE_RADIO
+        scanning == true || this == TURN_OFF_RADIO -> DISABLE_SCANNING
+        else -> CONFIRM_SCANNING
+    }
 }
 
 /** The initial attempt and one automatic retry share a budget. A manual retry or a new foreground session resets it. */

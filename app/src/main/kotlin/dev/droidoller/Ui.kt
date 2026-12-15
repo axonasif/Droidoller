@@ -103,6 +103,7 @@ internal fun Droidoller(activity: MainActivity) {
     BackHandler(screen != Screen.HOME && screen != Screen.EDITOR) { activity.show(Screen.HOME) }
     var settingsSection by rememberSaveable { mutableStateOf(SettingsSection.NETWORK) }
     MaterialTheme(colorScheme = nexusColors) {
+        BluetoothRecoveryDialog(activity)
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = MaterialTheme.colorScheme.onBackground) {
             val insets = if (screen == Screen.GAME || screen == Screen.EDITOR)
                 WindowInsets.displayCutout.union(WindowInsets.waterfall)
@@ -319,7 +320,10 @@ internal fun BluetoothConnection(activity: MainActivity) {
                 TextButton(onClick = activity::startBluetooth) {
                     Text(if (status.state == BluetoothState.ERROR) "Retry Bluetooth" else "Start Bluetooth")
                 }
-                if (status.state == BluetoothState.ERROR) {
+                if (status.canRecoverRegistration) {
+                    TextButton(onClick = activity::startBluetoothRecovery) { Text("Fix Bluetooth") }
+                }
+                if (status.error != null) {
                     TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("View diagnostics") }
                     TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Bluetooth settings") }
                 }
@@ -329,6 +333,37 @@ internal fun BluetoothConnection(activity: MainActivity) {
             TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
         }
     }
+}
+
+@Composable
+private fun BluetoothRecoveryDialog(activity: MainActivity) {
+    val step = activity.bluetoothRecoveryStep ?: return
+    if (step == BluetoothRecoveryStep.ENABLE_RADIO) return
+    val (title, steps) = when (step) {
+        BluetoothRecoveryStep.TURN_OFF_RADIO -> "Turn off Bluetooth" to
+            "Open Bluetooth settings, switch Bluetooth off, then return to Droidoller."
+        BluetoothRecoveryStep.DISABLE_SCANNING -> "Turn off Bluetooth scanning" to
+            "Switch off Bluetooth scanning under Location services, then return here. Droidoller will ask Android to turn Bluetooth back on."
+        BluetoothRecoveryStep.CONFIRM_SCANNING -> "Confirm Bluetooth scanning is off" to
+            "Once Bluetooth scanning is off, continue to let Android turn Bluetooth back on."
+        BluetoothRecoveryStep.ENABLE_RADIO -> return
+    }
+    AlertDialog(
+        onDismissRequest = activity::cancelBluetoothRecovery,
+        title = { Text(title) },
+        text = { Text(steps) },
+        dismissButton = { TextButton(onClick = activity::cancelBluetoothRecovery) { Text("Cancel") } },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { activity.advanceBluetoothRecovery(step == BluetoothRecoveryStep.CONFIRM_SCANNING) }) {
+                    Text(if (step == BluetoothRecoveryStep.CONFIRM_SCANNING) "Scanning is off" else "Check again")
+                }
+                TextButton(onClick = activity::openBluetoothRecoverySettings) {
+                    Text(if (step == BluetoothRecoveryStep.TURN_OFF_RADIO) "Bluetooth settings" else "Scanning settings")
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -416,35 +451,29 @@ private fun Game(activity: MainActivity, stats: ServerStats, addresses: List<Str
     Column(Modifier.fillMaxSize().padding(horizontal = GamepadSidePadding)) {
         GameHeader(activity, stats, addresses.firstOrNull(), guide.isNotEmpty())
         HorizontalDivider(color = PanelAlt)
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            ControllerSurface(profile, Modifier.fillMaxSize(), activity,
-                if (annotated == null) SurfaceMode.GAME else SurfaceMode.PREVIEW, guideHighlight = annotated?.id)
-            if (annotated != null) {
-                val title = annotated.label.ifBlank {
-                    if (annotated.kind == ControlKind.BUTTON) annotated.button.label(profile.labels)
-                    else annotated.kind.display()
-                }
-                Surface(
-                    Modifier.align(if (annotated.x < .5f) Alignment.CenterEnd else Alignment.CenterStart)
-                        .width((maxWidth * .49f).coerceAtMost(370.dp)).padding(6.dp),
-                    shape = ActionCorner, color = Panel, border = BorderStroke(1.dp, Line),
-                ) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+        if (annotated != null) {
+            val title = annotated.label.ifBlank {
+                if (annotated.kind == ControlKind.BUTTON) annotated.button.label(profile.labels)
+                else annotated.kind.display()
+            }
+            Surface(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = ActionCorner,
+                color = Panel, border = BorderStroke(1.dp, Line)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).heightIn(max = 76.dp).verticalScroll(rememberScrollState(0))) {
                         Text("$title  ·  ${guideIndex + 1} of ${guide.size}", style = MaterialTheme.typography.titleSmall)
-                        Text(annotated.description, Modifier.padding(vertical = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium)
-                        FlowRow {
-                            if (guideIndex > 0) TextButton(onClick = { guideIndex-- }) { Text("Back") }
-                            if (guideIndex < guide.lastIndex) {
-                                TextButton(onClick = { activity.setGuideOpen(false) }) { Text("Skip") }
-                                Button(onClick = { guideIndex++ }) { Text("Next") }
-                            } else {
-                                Button(onClick = { activity.setGuideOpen(false) }) { Text("Done") }
-                            }
-                        }
+                        Text(annotated.description, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (guideIndex > 0) TextButton(onClick = { guideIndex-- }) { Text("Back") }
+                    if (guideIndex < guide.lastIndex) TextButton(onClick = { guideIndex++ }) { Text("Next") }
+                    TextButton(onClick = { activity.setGuideOpen(false) }) {
+                        Text(if (guideIndex < guide.lastIndex) "Skip" else "Done")
                     }
                 }
-            } else if (activity.bluetoothMode && !activity.gameTransportReady) {
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            ControllerSurface(profile, Modifier.fillMaxSize(), activity, SurfaceMode.GAME, guideHighlight = annotated?.id)
+            if (activity.bluetoothMode && !activity.gameTransportReady) {
                 val status = activity.bluetoothStatus
                 val waiting = status.state == BluetoothState.STARTING || status.state == BluetoothState.CONNECTING
                 val reconnect = activity.settings.bluetoothAutoReconnect && status.recent.isNotEmpty()
@@ -453,12 +482,15 @@ private fun Game(activity: MainActivity, stats: ServerStats, addresses: List<Str
                     val detail = when {
                         status.state == BluetoothState.CONNECTING -> status.host?.let { "Connecting to $it…" } ?: "Connecting…"
                         waiting -> "Starting Bluetooth…"
-                        reconnect -> status.error ?: "Bluetooth disconnected."
+                        status.error != null -> status.error
+                        reconnect -> "Bluetooth disconnected."
                         else -> "Bluetooth disconnected. Open Play to choose a host."
                     }
                     Text(detail, Modifier.weight(1f, fill = false), color = if (waiting) TextMuted else Notice,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
-                    if (!waiting && reconnect) TextButton(onClick = activity::startBluetooth) { Text("Reconnect") }
+                    if (status.canRecoverRegistration) {
+                        TextButton(onClick = activity::startBluetoothRecovery) { Text("Fix Bluetooth") }
+                    } else if (!waiting && reconnect) TextButton(onClick = activity::startBluetooth) { Text("Reconnect") }
                 }
             } else if (!activity.bluetoothMode && stats.state == ServerState.ERROR) {
                 Text(stats.error ?: "Could not start the server.", color = Notice,
@@ -492,7 +524,7 @@ private fun GameHeader(activity: MainActivity, stats: ServerStats, ip: String?, 
                 }
             }
             TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit") }
-            if (activity.settings.showInputTiming && !activity.guideOpen) InputTiming(activity)
+            if (activity.settings.showInputTiming) InputTiming(activity)
             if (wide && hasGuide) TextButton(onClick = { activity.setGuideOpen(true) }) { Text("Guide") }
             if (address != null || activity.profile.motion.mode.tilt || (hasGuide && !wide)) {
                 Box {
