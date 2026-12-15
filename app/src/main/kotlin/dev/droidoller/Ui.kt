@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -27,12 +29,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Control
@@ -261,7 +266,16 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Button(onClick = activity::playFromHome, shape = ActionCorner, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                val waiting = activity.bluetoothPlayWaiting
+                Button(
+                    onClick = activity::playFromHome, enabled = !waiting, shape = ActionCorner,
+                    modifier = Modifier.semantics { if (waiting) stateDescription = "Connecting" },
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    if (waiting) {
+                        ConnectionSpinner()
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(if (activity.bluetoothMode || stats.state == ServerState.RUNNING) "Play" else "Start & play")
                 }
                 if (activity.bluetoothMode) ManageBluetoothButton(activity)
@@ -304,7 +318,11 @@ private fun BluetoothConnectionStatus(status: BluetoothStatus) {
         BluetoothState.STARTING -> "Starting Bluetooth…"
         BluetoothState.CONNECTED -> status.host?.let { "Connected to $it" }
         BluetoothState.CONNECTING -> status.host?.let {
-            if (status.connectedDevice == null) "Connecting to $it…" else "Switching to $it…"
+            when {
+                status.connectedDevice != null -> "Switching to $it…"
+                status.reconnectAttempt == 2 -> "Retrying $it…"
+                else -> "Connecting to $it…"
+            }
         } ?: "Disconnecting…"
         else -> null
     }
@@ -327,62 +345,125 @@ private fun ManageBluetoothButton(activity: MainActivity) {
 private fun BluetoothDevicePicker(activity: MainActivity) {
     val status = activity.bluetoothStatus
     val pairing = activity.bluetoothPairing
-    val pending = status.attemptedDevice.takeIf { status.state == BluetoothState.CONNECTING }
-    val viewport = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val dismiss = if (pairing) activity::finishBluetoothPairing else activity::closeBluetoothPicker
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(if (pairing) "Pair new device" else "Manage Bluetooth") },
-        text = {
-            key(pairing) {
-                Column(Modifier.fillMaxWidth().heightIn(max = viewport * .48f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (pairing) {
-                        Text("Open Bluetooth settings on the device you want to play on and select this phone.")
-                        status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
-                        val newDevices = activity.newlyPairedBluetoothDevices
-                        if (newDevices.isNotEmpty()) BluetoothHostRows("Newly paired devices", newDevices, pending,
-                            activity::connectBluetooth)
-                    } else {
-                        BluetoothConnectionStatus(status)
-                        Toggle("Automatically reconnect", activity.settings.bluetoothAutoReconnect) {
-                            activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = it))
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val wide = !pairing && status.canManageHosts && maxWidth >= 540.dp * LocalDensity.current.fontScale
+            val height = maxHeight
+            Surface(
+                Modifier.widthIn(max = if (wide) 640.dp else 420.dp).fillMaxWidth().heightIn(max = height),
+                shape = RoundedCornerShape(20.dp), color = Panel, border = BorderStroke(1.dp, Line),
+            ) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (pairing) "Pair new device" else "Manage Bluetooth",
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = dismiss) { Text(if (pairing) "Back" else "Done") }
+                    }
+                    HorizontalDivider(color = Line)
+                    key(pairing) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (pairing) {
+                                Text("Open Bluetooth settings on the device you want to play on and select this phone.")
+                                status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
+                                val newDevices = activity.newlyPairedBluetoothDevices
+                                if (newDevices.isNotEmpty()) BluetoothHostRows("Newly paired devices", newDevices,
+                                    status, activity::connectBluetooth)
+                            } else if (wide) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Column(Modifier.weight(.44f)) { BluetoothManageStatus(activity) }
+                                    Column(Modifier.weight(.56f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        BluetoothManageDevices(activity)
+                                    }
+                                }
+                            } else {
+                                BluetoothManageStatus(activity)
+                                BluetoothManageDevices(activity)
+                            }
                         }
-                        BluetoothManageDevices(activity, pending)
+                    }
+                    val (label, action) = when {
+                        pairing -> "Make discoverable again" to activity::makeBluetoothDiscoverable
+                        status.canManageHosts -> "Pair new device" to activity::makeBluetoothDiscoverable
+                        status.canRecoverRegistration -> "Fix Bluetooth" to activity::startBluetoothRecovery
+                        status.error != null -> "Retry Bluetooth" to activity::startBluetoothFromPicker
+                        else -> "Start Bluetooth" to activity::startBluetoothFromPicker
+                    }
+                    HorizontalDivider(color = Line)
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!pairing && status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
+                            TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
+                        }
+                        if (status.state != BluetoothState.STARTING) {
+                            Button(onClick = action, shape = ActionCorner) { Text(label) }
+                        }
                     }
                 }
             }
-        },
-        dismissButton = {
-            FlowRow {
-                if (!pairing && status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
-                    TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
-                }
-                TextButton(onClick = dismiss) { Text(if (pairing) "Back" else "Done") }
-            }
-        },
-        confirmButton = {
-            val (label, action) = when {
-                pairing -> "Make discoverable again" to activity::makeBluetoothDiscoverable
-                status.canManageHosts -> "Pair new device" to activity::makeBluetoothDiscoverable
-                status.canRecoverRegistration -> "Fix Bluetooth" to activity::startBluetoothRecovery
-                status.error != null -> "Retry Bluetooth" to activity::startBluetoothFromPicker
-                else -> "Start Bluetooth" to activity::startBluetoothFromPicker
-            }
-            if (status.state != BluetoothState.STARTING) {
-                Button(onClick = action, shape = ActionCorner) { Text(label) }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
-private fun BluetoothManageDevices(activity: MainActivity, pending: BluetoothHost?) {
+private fun ConnectionSpinner() {
+    CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+}
+
+@Composable
+private fun BluetoothManageStatus(activity: MainActivity) {
+    val status = activity.bluetoothStatus
+    Surface(Modifier.fillMaxWidth(), color = PanelAlt, shape = ActionCorner) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+            val label = when (status.state) {
+                BluetoothState.OFF -> "Bluetooth off"
+                BluetoothState.STARTING -> "Starting Bluetooth…"
+                BluetoothState.READY -> if (status.paired.isEmpty()) "Ready to pair" else "Ready to connect"
+                BluetoothState.CONNECTING -> when {
+                    status.connectedDevice != null -> "Switching devices…"
+                    status.attemptedDevice == null -> "Disconnecting…"
+                    status.reconnectAttempt == 2 -> "Retrying connection…"
+                    else -> "Connecting…"
+                }
+                BluetoothState.CONNECTED -> "Connected"
+                BluetoothState.ERROR -> "Bluetooth error"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (status.state == BluetoothState.STARTING) ConnectionSpinner()
+                Text(label, color = if (status.state == BluetoothState.CONNECTED) Accent else TextBright,
+                    style = MaterialTheme.typography.titleSmall)
+            }
+            if (status.state == BluetoothState.CONNECTED) {
+                status.connectedDevice?.let { Hint(it.name) }
+            }
+            status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
+            Toggle("Automatically reconnect", activity.settings.bluetoothAutoReconnect) {
+                activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = it))
+            }
+            if (status.connectedDevice != null && status.state == BluetoothState.CONNECTED) {
+                TextButton(onClick = activity::disconnectBluetoothHost, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                    Text("Disconnect device")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BluetoothManageDevices(activity: MainActivity) {
     val status = activity.bluetoothStatus
     if (!status.canManageHosts) {
-        if (status.state == BluetoothState.STARTING) {
-            Text("Starting Bluetooth…")
-        }
         if (status.error != null) FlowRow {
             TextButton(onClick = { activity.show(Screen.DIAGNOSTICS) }) { Text("Diagnostics") }
             TextButton(onClick = activity::openAndroidBluetoothSettings) { Text("Android Bluetooth settings") }
@@ -396,20 +477,9 @@ private fun BluetoothManageDevices(activity: MainActivity, pending: BluetoothHos
     val recent = status.recent.filter { it.address != current?.address }
     val recentAddresses = recent.mapTo(hashSetOf()) { it.address }
     val other = status.paired.filter { it.address != current?.address && it.address !in recentAddresses }
-    val failed = status.attemptedDevice.takeIf { pending == null && status.error != null }
-    val previous = recent.firstOrNull { it.address != failed?.address }.takeIf { current == null }
-    if (current != null && status.state == BluetoothState.CONNECTED) {
-        TextButton(onClick = activity::disconnectBluetoothHost) { Text("Disconnect device") }
-    }
     if (status.paired.isEmpty()) Hint("Pair a new device to connect your phone as a Bluetooth gamepad.")
-    if (failed != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton(onClick = { activity.connectBluetooth(failed) }) { Text("Retry ${failed.name}") }
-        if (previous != null) TextButton(onClick = { activity.connectBluetooth(previous) }) {
-            Text("Reconnect to ${previous.name}")
-        }
-    }
-    if (recent.isNotEmpty()) BluetoothHostRows("Recent devices", recent, pending, activity::connectBluetooth)
-    if (other.isNotEmpty()) BluetoothHostRows("Other paired devices", other, pending, activity::connectBluetooth)
+    if (recent.isNotEmpty()) BluetoothHostRows("Recent devices", recent, status, activity::connectBluetooth)
+    if (other.isNotEmpty()) BluetoothHostRows("Other paired devices", other, status, activity::connectBluetooth)
 }
 
 @Composable
@@ -444,15 +514,30 @@ private fun BluetoothRecoveryDialog(activity: MainActivity) {
 }
 
 @Composable
-private fun BluetoothHostRows(title: String, hosts: List<BluetoothHost>, connecting: BluetoothHost?,
+private fun BluetoothHostRows(title: String, hosts: List<BluetoothHost>, status: BluetoothStatus,
     connect: (BluetoothHost) -> Unit) {
-    SectionTitle(title)
-    for (host in hosts) {
-        val inProgress = host.address == connecting?.address
-        TextButton(onClick = { connect(host) }, enabled = !inProgress, modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 6.dp)) {
-            Text(host.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (inProgress) "Connecting…" else "Connect")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle(title)
+        for (host in hosts) {
+            val attempted = status.attemptedDevice?.address == host.address
+            val connecting = attempted && status.state == BluetoothState.CONNECTING
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ActionCorner).background(PanelAlt)
+                    .clickable(enabled = !connecting, role = Role.Button, onClick = { connect(host) })
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(host.name, Modifier.weight(1f), color = TextBright, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (connecting) {
+                    ConnectionSpinner()
+                    Text(if (status.reconnectAttempt == 2) "Retrying…" else "Connecting…", color = TextMuted,
+                        style = MaterialTheme.typography.labelMedium)
+                } else {
+                    Text(if (attempted && status.error != null) "Retry" else "Connect", color = Accent,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }

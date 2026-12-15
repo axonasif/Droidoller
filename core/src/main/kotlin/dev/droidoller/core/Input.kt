@@ -18,13 +18,14 @@ class InputState(
         private set
 
     private data class Digital(val mask: Int, val pressure: Int)
+    private data class Latch(val controlId: String, val source: Any)
     private data class Stick(
         val control: Control, var raw: Vec, var output: Vec,
         var reference: Vec = Vec(), var movement: Long = 0,
     )
 
     private val digital = mutableMapOf<Any, Digital>()
-    private val latchedSources = mutableMapOf<Button, Any>()
+    private val latchedSources = mutableMapOf<Button, Latch>()
     private val buttonTiming = scheduler?.let { ButtonTiming(it, nowMillis, ::publish) }
     private var cancelledButtons = 0
     private var retriggeredButtons = 0
@@ -82,14 +83,17 @@ class InputState(
         changed()
     }
 
-    internal fun toggleLatch(button: Button, source: Any) {
+    fun isLatched(control: Control) = latchedSources[control.button]?.controlId == control.id
+
+    internal fun toggleLatch(control: Control, source: Any) {
+        val button = control.button
         if (releaseLatch(button)) return
-        latchedSources[button] = source
+        latchedSources[button] = Latch(control.id, source)
         button(source, button)
     }
 
     internal fun releaseLatch(button: Button, source: Any? = null, cancelled: Boolean = false): Boolean {
-        val owner = latchedSources[button] ?: return false
+        val owner = latchedSources[button]?.source ?: return false
         if (source != null && owner !== source) return false
         latchedSources.remove(button)
         releaseButton(owner, cancelled)
@@ -99,7 +103,7 @@ class InputState(
     internal fun clearLatches(owns: (Any) -> Boolean) {
         val sources = latchedSources.values.iterator()
         while (sources.hasNext()) {
-            val source = sources.next()
+            val source = sources.next().source
             if (owns(source)) {
                 sources.remove()
                 releaseButton(source, cancelled = true)
@@ -500,7 +504,7 @@ class PointerRouter(private val input: InputState, scheduler: MacroScheduler) {
         val macro = control.macro
         when {
             macro != null -> macros.start(control, macro)
-            control.tapToHold -> input.toggleLatch(control.button, touch)
+            control.tapToHold -> input.toggleLatch(control, touch)
             else -> update(touch, x, y, pressure, entering = true)
         }
     }

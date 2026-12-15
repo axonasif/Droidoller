@@ -157,9 +157,11 @@ class PadSurface(context: Context) : View(context) {
             val drawX = if (origin == null) bounds.x else origin.x - screenLocation[0]
             val drawY = if (origin == null) bounds.y else origin.y - screenLocation[1]
             val pressed = raw != null || when (control.kind) {
-                ControlKind.BUTTON -> if (control.macro != null) {
-                    playingRouter?.isHeld(control.id) == true
-                } else held and control.button.bit != 0
+                ControlKind.BUTTON -> when {
+                    control.tapToHold -> playingInput?.isLatched(control) == true
+                    control.macro != null -> playingRouter?.isHeld(control.id) == true
+                    else -> held and control.button.bit != 0
+                }
                 ControlKind.DPAD -> held and DPAD_MASK != 0
                 else -> false
             }

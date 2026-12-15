@@ -20,7 +20,7 @@ class VolumeButtons(private val input: InputState, scheduler: MacroScheduler) {
             // One key press toggles each logical latch at most once, even with duplicate assignments.
             val toggled = mutableSetOf<Button>()
             for ((control, source) in bindings) {
-                if (control.tapToHold && toggled.add(control.button)) input.toggleLatch(control.button, source)
+                if (control.tapToHold && toggled.add(control.button)) input.toggleLatch(control, source)
             }
             for ((control, source) in bindings) {
                 val macro = control.macro

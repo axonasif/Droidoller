@@ -47,6 +47,26 @@ class ButtonLatchTest {
         assertHeld(0)
     }
 
+    @Test fun onlyTheControlOwningTheLatchIsHighlightedAsLatched() {
+        val anotherLatch = normal.copy(tapToHold = true)
+        input.setProfile(profile.copy(controls = listOf(latch, anotherLatch, normal.copy(id = "ordinary", x = .5f))))
+        val ordinary = input.profile.controls.last()
+        down(1, ordinary)
+        assertHeld(Button.L.bit)
+        assertFalse(input.isLatched(latch))
+        assertFalse(input.isLatched(anotherLatch))
+        router.up(1)
+        clock.advanceBy(100)
+        down(2, latch)
+        router.up(2)
+        assertHeld(Button.L.bit)
+        assertTrue(input.isLatched(latch))
+        assertFalse(input.isLatched(anotherLatch))
+        clock.advanceBy(100)
+        down(3, ordinary)
+        assertFalse(input.isLatched(latch))
+    }
+
     @Test fun swipingOntoOrdinaryDuplicateReplaysOnceAndKeepsThePrimaryButtonHeld() {
         down(1, latch)
         router.up(1)

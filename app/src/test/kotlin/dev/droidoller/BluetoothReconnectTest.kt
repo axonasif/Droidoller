@@ -10,12 +10,25 @@ class BluetoothReconnectTest {
     private val first = "00:00:00:00:00:01"
     private val second = "00:00:00:00:00:02"
 
-    @Test fun prefersLastSuccessfulHostAndTriesOnlyOnceUntilReturn() {
+    @Test fun triesTheLastSuccessfulHostTwicePerForegroundSession() {
         val reconnect = BluetoothReconnect(listOf(first, second)) {}
         assertEquals(first, reconnect.target(listOf(second, first)))
+        assertTrue(reconnect.canRetry(first))
+        assertFalse(reconnect.canRetry(second))
+        assertEquals(first, reconnect.target(listOf(first, second)))
+        assertFalse(reconnect.canRetry(first))
         assertNull(reconnect.target(listOf(first, second)))
         reconnect.begin()
         assertEquals(first, reconnect.target(listOf(first, second)))
+    }
+
+    @Test fun stopsRetryingAfterSuccessOrIfTheTargetIsUnpaired() {
+        val reconnect = BluetoothReconnect(listOf(first, second)) {}
+        assertEquals(first, reconnect.target(listOf(first, second)))
+        assertNull(reconnect.target(listOf(second)))
+        reconnect.connected(first)
+        assertFalse(reconnect.canRetry(first))
+        assertNull(reconnect.target(listOf(first, second)))
     }
 
     @Test fun skipsUnpairedHistoryAndDoesNotConsumeAnAttemptWhenDisabled() {
@@ -29,7 +42,9 @@ class BluetoothReconnectTest {
 
     @Test fun manualDisconnectSuppressesAutomaticReconnectUntilNextSession() {
         val reconnect = BluetoothReconnect(listOf(first, second)) {}
+        assertEquals(first, reconnect.target(listOf(first, second)))
         reconnect.skipForSession()
+        assertFalse(reconnect.canRetry(first))
         assertNull(reconnect.target(listOf(first, second)))
         reconnect.connected(second)
         assertNull(reconnect.target(listOf(first, second)))

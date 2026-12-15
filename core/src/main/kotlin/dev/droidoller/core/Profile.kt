@@ -119,7 +119,7 @@ object Presets {
         button("r3", .64f, .46f, Button.R3, size = .067f),
         button("capture", .43f, .79f, Button.CAPTURE, size = .07f),
         button("home", .57f, .79f, Button.HOME, size = .07f),
-    ))
+    ), swipeButtons = true)
 
     private fun racing(id: String, name: String): Profile {
         val combined = id == "combined"
@@ -136,6 +136,7 @@ object Presets {
                 stick = StickConfig(Axis.NONE, Axis.RY, invertY = true, combined = true), color = LILAC),
         )
         return Profile(id, name, controls, id, combined = combined,
-            motion = MotionConfig(mode = if (tilt) MotionMode.TILT else MotionMode.DISABLED))
+            motion = MotionConfig(mode = if (tilt) MotionMode.TILT else MotionMode.DISABLED),
+            swipeButtons = true)
     }
 }

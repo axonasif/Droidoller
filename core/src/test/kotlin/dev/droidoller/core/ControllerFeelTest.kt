@@ -7,7 +7,7 @@ class ControllerFeelTest {
     private val a = Control("a", ControlKind.BUTTON, .72f, .5f, .10f, button = Button.EAST)
     private val b = Control("b", ControlKind.BUTTON, .83f, .5f, .10f, button = Button.SOUTH)
     private val r = Control("r", ControlKind.BUTTON, .83f, .22f, .10f, button = Button.R)
-    private val profile = Presets.baseline("standard").copy(controls = listOf(a, b, r), rollButtons = true)
+    private val profile = Presets.baseline("standard").copy(controls = listOf(a, b, r), swipeButtons = false, rollButtons = true)
 
     @Test fun oneThumbRollsAcrossFaceButtonsWithAnOverlapAndAQuietGap() {
         val input = InputState(profile)

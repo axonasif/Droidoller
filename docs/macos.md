@@ -10,7 +10,7 @@ Use [Direct Bluetooth](#direct-bluetooth-gamepad) if the game or runtime accepts
 
 Droidoller works well over direct Bluetooth in user-reported NX2Apple play. Other games and runtimes can use this path when they accept a Bluetooth HID gamepad. macOS can expose raw gamepad input even when **System Settings → Game Controllers** is absent. [NX2Apple](https://github.com/LNPANDY/NX2Apple) · [Astris maintainer’s notes on generic controllers](https://github.com/V380-Ori/Astris.Binaries/issues/195#issuecomment-5441391987)
 
-**Manage → Automatically reconnect** is on by default. Droidoller tries the most recent still-paired device when Bluetooth gamepad mode starts or you return to the app. Tap **Play** to reconnect and enter the controller screen. To switch, open **Manage** and select another device from **Recent devices** or **Other paired devices**.
+**Manage → Automatically reconnect** is on by default. Droidoller tries the most recent still-paired device when Bluetooth gamepad mode starts or you return to the app. It retries that device once after a connection failure. Tap **Play** while reconnecting to open the controller when the connection is ready. To switch, open **Manage** and select another device from **Recent devices** or **Other paired devices**.
 
 ## Bluetooth with OpenJoystickDriver
 

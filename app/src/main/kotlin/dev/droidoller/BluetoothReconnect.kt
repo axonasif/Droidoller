@@ -1,17 +1,23 @@
 package dev.droidoller
 
-/** Recent successful hosts, with at most one automatic connection attempt per foreground session. */
+/** Recent successful hosts and the attempt budget for a foreground reconnect. */
 internal class BluetoothReconnect(saved: List<String>, private val save: (List<String>) -> Unit) {
     var enabled = true
     var recent = saved.filter { ADDRESS.matches(it) }.distinct().take(MAX_HOSTS)
         private set
-    private var attempted = false
+    private var reconnectHost: String? = null
+    var attempt = 0
+        private set
 
-    fun begin() { attempted = false }
+    fun begin() {
+        reconnectHost = null
+        attempt = 0
+    }
 
-    fun skipForSession() { attempted = true }
+    fun skipForSession() { attempt = MAX_ATTEMPTS }
 
     fun connected(address: String) {
+        if (attempt != 0) skipForSession()
         val next = (listOf(address) + recent.filterNot { it == address }).take(MAX_HOSTS)
         if (next == recent) return
         recent = next
@@ -19,13 +25,20 @@ internal class BluetoothReconnect(saved: List<String>, private val save: (List<S
     }
 
     fun target(paired: List<String>): String? {
-        if (!enabled || attempted) return null
-        return recent.firstOrNull { it in paired }?.also { attempted = true }
+        if (!enabled || attempt >= MAX_ATTEMPTS) return null
+        val host = reconnectHost ?: recent.firstOrNull { it in paired } ?: return null
+        if (host !in paired) return null
+        reconnectHost = host
+        attempt++
+        return host
     }
 
-    private companion object {
-        const val MAX_HOSTS = 5
-        val ADDRESS = Regex("(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", RegexOption.IGNORE_CASE)
+    fun canRetry(address: String) = enabled && reconnectHost == address && attempt in 1 until MAX_ATTEMPTS
+
+    companion object {
+        const val MAX_ATTEMPTS = 2
+        private const val MAX_HOSTS = 5
+        private val ADDRESS = Regex("(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", RegexOption.IGNORE_CASE)
     }
 }
 

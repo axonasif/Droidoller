@@ -121,7 +121,7 @@ class ConfigurationTest {
     }
 
     @Test fun swipeButtonsAreStoredPerProfileAndOffInOlderProfiles() {
-        val preset = Presets.baseline("standard")
+        val preset = Presets.baseline("standard").copy(swipeButtons = false)
         val enabled = preset.copy(id = "swipe", swipeButtons = true)
         val saved = listOf(preset, enabled)
         assertEquals(saved, Configuration.loadProfiles(Configuration.saveProfiles(saved)))
@@ -130,7 +130,11 @@ class ConfigurationTest {
         val old = JSONObject(Configuration.export(preset))
         old.remove("swipeButtons")
         assertEquals(preset, Configuration.loadProfiles("[$old]").single())
-        assertFalse(Configuration.reset(enabled).swipeButtons)
+        assertTrue(Configuration.reset(enabled).swipeButtons)
+    }
+
+    @Test fun allBuiltInProfilesDefaultToHoldAndSwipe() {
+        assertTrue(Presets.profiles.all { it.swipeButtons && !it.rollButtons })
     }
 
     @Test fun olderProfilesKeepTheirExistingButtonsWithoutMacros() {
@@ -187,7 +191,7 @@ class ConfigurationTest {
     }
 
     @Test fun retainsRolledButtonsAndGridAndRumblePreferences() {
-        val profile = Presets.baseline("racing").copy(rollButtons = true)
+        val profile = Presets.baseline("racing").copy(swipeButtons = false, rollButtons = true)
         assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
         val settings = Settings(snapToGrid = false, gridDp = 24, gameRumble = true, rumbleStrength = .45f,
             rumblePlayback = RumblePlayback.DIRECT)

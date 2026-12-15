@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
     private var bluetoothEnablePrompt = false
     private var manualBluetoothStart = false
     private var showDevicesAfterStart = false
-    private var playOnBluetoothHost: String? = null
+    private var playOnBluetoothHost by mutableStateOf<String?>(null)
+    internal val bluetoothPlayWaiting get() = bluetoothMode && playOnBluetoothHost != null
     private var pickerTarget: String? = null
     private var lastBluetoothHost by mutableStateOf<String?>(null)
     internal var bluetoothPickerOpen by mutableStateOf(false)
@@ -425,12 +426,24 @@ class MainActivity : ComponentActivity() {
             play()
             return
         }
-        if (bluetoothStatus.state == BluetoothState.STARTING || bluetoothStatus.state == BluetoothState.CONNECTING ||
-            bluetoothStatus.state == BluetoothState.ERROR || bluetoothStatus.canRecoverRegistration) {
+        if (bluetoothPlayWaiting) return
+        if (bluetoothStatus.state == BluetoothState.CONNECTING) {
+            bluetoothStatus.attemptedDevice?.let {
+                showDevicesAfterStart = false
+                playOnBluetoothHost = it.address
+            }
+            return
+        }
+        if (bluetoothStatus.state == BluetoothState.ERROR || bluetoothStatus.canRecoverRegistration) {
             openBluetoothPicker()
             return
         }
         val target = bluetoothQuickPlayHost
+        if (bluetoothStatus.state == BluetoothState.STARTING) {
+            showDevicesAfterStart = target == null
+            playOnBluetoothHost = target
+            return
+        }
         if (bluetoothStatus.state == BluetoothState.READY) {
             val host = bluetoothStatus.recent.firstOrNull { it.address == target }
             if (host == null) openBluetoothPicker() else {
@@ -533,19 +546,19 @@ class MainActivity : ComponentActivity() {
             if (next.state != BluetoothState.CONNECTED) openBluetoothPicker()
         }
         if (screen != Screen.HOME) return
-        if (next.state == BluetoothState.ERROR) {
-            if (playOnBluetoothHost != null) openBluetoothPicker()
+        if (next.state == BluetoothState.ERROR || next.state == BluetoothState.OFF) {
             cancelBluetoothPlayRequest()
         } else if (playOnBluetoothHost != null) {
             when (next.state) {
                 BluetoothState.READY -> {
                     val latest = next.recent.firstOrNull()?.address
-                    if (next.error != null || latest == null) openBluetoothPicker()
+                    if (next.error != null) cancelBluetoothPlayRequest()
+                    else if (latest == null) openBluetoothPicker()
                     else playOnBluetoothHost = latest
                 }
                 BluetoothState.CONNECTED -> {
                     if (next.connectedDevice?.address == playOnBluetoothHost) finishBluetoothPlayWhenFocused()
-                    else openBluetoothPicker()
+                    else cancelBluetoothPlayRequest()
                 }
                 else -> Unit
             }
