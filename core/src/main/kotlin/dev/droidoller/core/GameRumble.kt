@@ -32,8 +32,8 @@ class RumbleInput {
 }
 
 enum class RumblePlayback(val pulseMillis: Long, internal val renewalMillis: Long) {
-    DROIDOLLER(500, 250),
-    PEANUTS(2_000, 1_000),
+    IMMERSIVE(2_000, 1_000),
+    DIRECT(500, 250),
 }
 
 /** Turns fast game reports into the envelope of a phone's single vibration motor. */
@@ -48,11 +48,11 @@ class GameRumble {
 
     /** Returns a new motor amplitude, zero to stop, or null to leave Android's current pulse alone. */
     fun update(now: Long, level: Int, peak: Int, gain: Float, amplitudeControl: Boolean = true,
-               playback: RumblePlayback = RumblePlayback.DROIDOLLER): Int? {
+               playback: RumblePlayback = RumblePlayback.IMMERSIVE): Int? {
         val strongest = maxOf(level, peak).coerceIn(0, 255)
         val amplitude = when (playback) {
-            RumblePlayback.DROIDOLLER -> droidollerAmplitude(now, strongest, gain)
-            RumblePlayback.PEANUTS -> peanutsAmplitude(strongest, gain)
+            RumblePlayback.IMMERSIVE -> immersiveAmplitude(strongest, gain)
+            RumblePlayback.DIRECT -> directAmplitude(now, strongest, gain)
         }
         val next = if (amplitude <= 0f) 0
             else if (!amplitudeControl) 255
@@ -65,7 +65,7 @@ class GameRumble {
         return next
     }
 
-    private fun droidollerAmplitude(now: Long, level: Int, gain: Float): Float {
+    private fun directAmplitude(now: Long, level: Int, gain: Float): Float {
         val target = if (level == 0) 0f else .12f + .88f * sqrt(level / 255f)
         if (level > 0) lastSignal = now
         val elapsed = (now - renderedAt).coerceAtLeast(0)
@@ -76,7 +76,7 @@ class GameRumble {
     }
 
     // Peanuts Native applies gain and release in the linear domain before shaping motor amplitude.
-    private fun peanutsAmplitude(level: Int, gain: Float): Float {
+    private fun immersiveAmplitude(level: Int, gain: Float): Float {
         val target = (level / 255f * gain).coerceIn(0f, 1f)
         envelope = maxOf(target, envelope * .60f)
         if (envelope < .02f) envelope = 0f

@@ -21,7 +21,8 @@ data class Settings(
     val rumbleStrength: Float = .65f,
     val transport: Transport = Transport.DSU,
     val bluetoothRumble: Boolean = true,
-    val rumblePlayback: RumblePlayback = RumblePlayback.DROIDOLLER,
+    val rumblePlayback: RumblePlayback = RumblePlayback.IMMERSIVE,
+    val bluetoothAutoReconnect: Boolean = true,
 )
 
 object Configuration {
@@ -53,6 +54,7 @@ object Configuration {
         .put("snapToGrid", s.snapToGrid).put("gridDp", s.gridDp)
         .put("gameRumble", s.gameRumble).put("rumbleStrength", s.rumbleStrength.toDouble())
         .put("transport", s.transport.name).put("bluetoothRumble", s.bluetoothRumble)
+        .put("bluetoothAutoReconnect", s.bluetoothAutoReconnect)
         .put("rumblePlayback", s.rumblePlayback.name).toString()
 
     fun decodeSettings(source: String): Settings {
@@ -72,8 +74,10 @@ object Configuration {
             rumbleStrength = o.optDouble("rumbleStrength", .65).valid(.05f, 1f, .65f),
             transport = Transport.entries.firstOrNull { it.name == o.optString("transport") } ?: Transport.DSU,
             bluetoothRumble = o.optBoolean("bluetoothRumble", true),
+            bluetoothAutoReconnect = o.optBoolean("bluetoothAutoReconnect", true),
+            // The old default was written to settings even when the user never chose it.
             rumblePlayback = RumblePlayback.entries.firstOrNull { it.name == o.optString("rumblePlayback") }
-                ?: RumblePlayback.DROIDOLLER,
+                ?: RumblePlayback.IMMERSIVE,
         )
     }
 

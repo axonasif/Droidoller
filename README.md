@@ -1,6 +1,6 @@
 # Droidoller
 
-Droidoller turns an Android phone into a wireless touchscreen gamepad. It sends DSU/Cemuhook 1001 over UDP directly to an emulator on the local network. Each phone has its own address and controller identity, so two phones can both serve slot 0 on port 26760. An experimental Bluetooth mode can also send controller input and receive Switch-compatible rumble from supported hosts.
+Droidoller turns an Android phone into a wireless touchscreen gamepad. It sends DSU/Cemuhook 1001 over UDP directly to an emulator on the local network. Each phone has its own address and controller identity, so two phones can both serve slot 0 on port 26760. Bluetooth mode sends controller input and receives Switch-compatible rumble from supported hosts.
 
 Droidoller is built with native Kotlin and Jetpack Compose Material 3. Gameplay uses an immersive, AMOLED-black native touch surface. The app runs on Android 8.0 and later, compiles against the stable Android 17.2 SDK, and targets Android 17 behavior. Android 17 requires Nearby devices access for local UDP. The app uses local storage and works without internet access, accounts or a desktop companion.
 
@@ -9,6 +9,10 @@ Droidoller is built with native Kotlin and Jetpack Compose Material 3. Gameplay 
 - On the project’s GitHub page, open **Releases** and download the signed APK. If a signed release is unavailable, open **Actions → Android**, choose a successful run, download **Droidoller-debug** from **Artifacts**, and extract `app-debug.apk`. GitHub may require you to sign in for artifact downloads.
 - On your Android phone, open the APK and allow installation from that source if Android asks. Droidoller requires Android 8.0 or later. Bluetooth mode requires Android 9 or later and a phone that supports the Bluetooth HID Device profile.
 - Droidoller 1.4.4 has a new Android app identity and installs separately from earlier builds. To bring over a controller layout, export its profile from the earlier app and import the JSON under **Profiles** in Droidoller. Future signed Droidoller releases can update this installation in place.
+
+## Bluetooth reconnect
+
+Open **Play → Bluetooth → Start Bluetooth**. Turn on **Automatically reconnect** to reconnect to the most recently used host that is still paired. It is on by default and runs when Bluetooth gamepad mode starts or when you return after switching apps or unlocking the phone. **Recent hosts** shows successful connections, newest first. **All paired devices** lets you connect manually. Android can release the gamepad connection when the app is in the background. If a host is asleep or declines a reconnect, wake it and select it manually.
 
 ## Choose a connection
 
@@ -99,7 +103,7 @@ Open the layout editor and choose **Settings → Layout → Button gestures**. W
 
 In **Settings → Feedback → Game rumble**, turn on **Bluetooth rumble** or **DSU rumble**, depending on which connection you selected on Play. Use **Test vibration** to check the phone motor. Touch haptics have their own switch. The Wi-Fi bridge supports the optional DSU motor extension. Direct DSU game rumble from Astris remains unverified. If a DSU client checked motor support before you enabled rumble, reconnect it.
 
-In **Settings → Feedback → Game rumble → Rumble playback**, choose **Peanuts Native · Experimental** to try its Android motor envelope. It applies the slider to the signal before the square-root intensity curve, preserves brief peaks, and uses two-second motor pulses renewed after one second at steady intensity. Over Bluetooth, it combines the energy from both motors and both frequency bands. The DSU extension carries scalar motor levels, so it uses the same envelope on Droidoller’s existing strongest-motor signal. **Droidoller** is the default playback mode and uses the 1.4.2 envelope. Use the same intensity slider setting for both runs to compare the algorithms.
+In **Settings → Feedback → Game rumble → Rumble playback**, **Immersive** is the default. It preserves brief peaks, combines both Bluetooth motors and frequency bands, and uses the same vibration envelope for DSU’s scalar motor signal. **Direct** uses the strongest incoming motor level and the earlier Droidoller envelope. Older settings adopt **Immersive** on upgrade. Choose **Direct** to keep the earlier behavior.
 
 Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** before and after reproducing a missing effect. Use the corresponding DSU counter for the Wi-Fi bridge. When the count stays flat, no active motor command reached Droidoller during that interval. **Last nonzero level** shows the strongest band in the latest positive input on a 0–255 scale. Both playback modes require the host to send the effect.
 

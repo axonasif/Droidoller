@@ -157,14 +157,18 @@ class ConfigurationTest {
         val profile = Presets.baseline("racing").copy(rollButtons = true)
         assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
         val settings = Settings(snapToGrid = false, gridDp = 24, gameRumble = true, rumbleStrength = .45f,
-            rumblePlayback = RumblePlayback.PEANUTS)
+            rumblePlayback = RumblePlayback.DIRECT)
         assertEquals(settings, Configuration.decodeSettings(Configuration.encodeSettings(settings)))
         assertEquals(16, Configuration.decodeSettings("""{"gridDp":22000}""").gridDp)
-        assertEquals(RumblePlayback.DROIDOLLER, Configuration.decodeSettings("""{"rumblePlayback":"bad"}""").rumblePlayback)
+        for (legacy in listOf("DROIDOLLER", "PEANUTS", "bad")) {
+            val migrated = Configuration.decodeSettings("""{"rumblePlayback":"$legacy"}""")
+            assertEquals(RumblePlayback.IMMERSIVE, migrated.rumblePlayback)
+        }
+        assertEquals(RumblePlayback.IMMERSIVE, Configuration.decodeSettings("{}").rumblePlayback)
     }
 
     @Test fun addsBluetoothAsAnIndependentOptInTransport() {
-        val settings = Settings(transport = Transport.BLUETOOTH, bluetoothRumble = false, gameRumble = true)
+        val settings = Settings(transport = Transport.BLUETOOTH, bluetoothRumble = false, gameRumble = true, bluetoothAutoReconnect = false)
         assertEquals(settings, Configuration.decodeSettings(Configuration.encodeSettings(settings)))
         assertEquals(Settings(gameRumble = true), Configuration.decodeSettings("""{"gameRumble":true}"""))
     }

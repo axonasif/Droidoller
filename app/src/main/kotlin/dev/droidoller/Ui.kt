@@ -243,8 +243,9 @@ private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<Str
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PlayPanel(activity, stats)
+            if (activity.bluetoothMode) BluetoothConnection(activity)
             PreviewPanel(activity, Modifier.fillMaxWidth().height(250.dp))
-            if (activity.bluetoothMode) BluetoothConnection(activity) else Connection(activity, stats, addresses)
+            if (!activity.bluetoothMode) Connection(activity, stats, addresses)
         }
     }
 }
@@ -289,30 +290,42 @@ internal fun TransportPicker(activity: MainActivity) {
 @Composable
 internal fun BluetoothConnection(activity: MainActivity) {
     val status = activity.bluetoothStatus
-    PanelGroup("Bluetooth gamepad · Experimental") {
+    PanelGroup("Bluetooth gamepad") {
         BluetoothBadge(status)
         status.host?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
         status.error?.let { Text(it, color = Notice, style = MaterialTheme.typography.bodySmall) }
+        Toggle("Automatically reconnect", activity.settings.bluetoothAutoReconnect) {
+            activity.applySettings(activity.settings.copy(bluetoothAutoReconnect = it))
+        }
         when (status.state) {
             BluetoothState.OFF, BluetoothState.ERROR -> {
-                Hint("Requires a host that recognizes a Switch-compatible gamepad for game rumble.")
                 TextButton(onClick = activity::startBluetooth) { Text("Start Bluetooth") }
             }
             BluetoothState.READY -> {
-                Hint("Pair this phone in Bluetooth settings on your Mac, then select the gamepad in your emulator.")
                 FlowRow {
                     TextButton(onClick = activity::makeBluetoothDiscoverable) { Text("Make discoverable") }
                     TextButton(onClick = activity::refreshBluetoothHosts) { Text("Refresh") }
                 }
-                for (host in status.paired) TextButton(onClick = { activity.connectBluetooth(host) }) {
-                    Text("Connect to ${host.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status.recent.isNotEmpty()) {
+                    SectionTitle("Recent hosts")
+                    BluetoothHostRows(status.recent, activity::connectBluetooth)
                 }
+                SectionTitle("All paired devices")
+                if (status.paired.isEmpty()) Hint("Make this phone discoverable, then pair it from your host’s Bluetooth settings.")
+                else BluetoothHostRows(status.paired, activity::connectBluetooth)
             }
             else -> Unit
         }
         if (status.state in BluetoothState.STARTING..BluetoothState.CONNECTED) {
             TextButton(onClick = activity::stopBluetooth) { Text("Stop Bluetooth") }
         }
+    }
+}
+
+@Composable
+private fun BluetoothHostRows(hosts: List<BluetoothHost>, connect: (BluetoothHost) -> Unit) {
+    for (host in hosts) TextButton(onClick = { connect(host) }) {
+        Text("Connect to ${host.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -403,12 +416,26 @@ private fun Game(activity: MainActivity, stats: ServerStats, addresses: List<Str
         HorizontalDivider(color = PanelAlt)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             ControllerSurface(activity.profile, Modifier.fillMaxSize(), activity, SurfaceMode.GAME)
-            val error = if (activity.bluetoothMode) {
-                if (activity.bluetoothStatus.state != BluetoothState.CONNECTED)
-                    "Bluetooth disconnected. Exit to reconnect." else null
-            } else if (stats.state == ServerState.ERROR) stats.error ?: "Could not start the server." else null
-            if (error != null) Text(error, color = Notice,
-                modifier = Modifier.align(Alignment.TopCenter).background(Ink).padding(6.dp), fontSize = 12.sp)
+            if (activity.bluetoothMode && !activity.gameTransportReady) {
+                val status = activity.bluetoothStatus
+                val waiting = status.state == BluetoothState.STARTING || status.state == BluetoothState.CONNECTING
+                val reconnect = activity.settings.bluetoothAutoReconnect && status.recent.isNotEmpty()
+                Row(Modifier.align(Alignment.TopCenter).background(Ink).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val detail = when {
+                        status.state == BluetoothState.CONNECTING -> status.host?.let { "Connecting to $it…" } ?: "Connecting…"
+                        waiting -> "Starting Bluetooth…"
+                        reconnect -> status.error ?: "Bluetooth disconnected."
+                        else -> "Bluetooth disconnected. Open Play to choose a host."
+                    }
+                    Text(detail, Modifier.weight(1f, fill = false), color = if (waiting) TextMuted else Notice,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                    if (!waiting && reconnect) TextButton(onClick = activity::startBluetooth) { Text("Reconnect") }
+                }
+            } else if (!activity.bluetoothMode && stats.state == ServerState.ERROR) {
+                Text(stats.error ?: "Could not start the server.", color = Notice,
+                    modifier = Modifier.align(Alignment.TopCenter).background(Ink).padding(6.dp), fontSize = 12.sp)
+            }
         }
     }
 }
@@ -421,6 +448,7 @@ internal fun ControllerSurface(
     onResize: (String, Float) -> Unit = { _, _ -> },
     onDragEnd: (Boolean) -> Unit = {},
 ) {
+    val playing = mode == SurfaceMode.GAME && activity?.gameTransportReady == true
     AndroidView(factory = { PadSurface(it) }, modifier = modifier, update = { view ->
         view.mode = mode
         view.profile = profile
@@ -430,8 +458,8 @@ internal fun ControllerSurface(
             SurfaceMode.PREVIEW -> "${profile.name} layout preview"
             SurfaceMode.EDIT -> "Drag a control to move it"
         }
-        view.input = if (mode == SurfaceMode.GAME) activity?.input else null
-        view.router = if (mode == SurfaceMode.GAME) activity?.pointers else null
+        view.input = if (playing) activity.input else null
+        view.router = if (playing) activity.pointers else null
         view.selected = selection
         view.gridDp = gridDp
         view.gridHaptics = activity?.settings?.haptics == true

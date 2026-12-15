@@ -1,6 +1,8 @@
 # Verification and limitations
 
-Version 1.4.3 adds a selectable Peanuts Native rumble experiment. JVM tests cover sustained quiet rumble, repeated weak peaks, stop and release behavior, Bluetooth motor mixing, and persistence of the playback selection.
+The Bluetooth reconnect update adds JVM coverage for recent-host order, unpaired devices, the reconnect toggle and retry limits. App switching, lock-screen recovery and host reconnection still need physical Android and host testing.
+
+Version 1.4.3 introduced the playback now called Immersive. JVM tests cover sustained quiet rumble, repeated weak peaks, stop and release behavior, Bluetooth motor mixing, and persistence of the playback selection.
 
 Version 1.4.1 fixes dropped touchscreen taps when a physical volume key and a touchscreen button share the same mapping. Regression tests cover individual short taps, quick alternation in both directions, overlapping holds, cancellation, and taps on the drawn edge of wide buttons. The UDP integration test verifies two separate CRC-checked L presses when a volume tap is followed immediately by a touchscreen tap at 60 Hz.
 
@@ -42,5 +44,5 @@ The cloud Android 17 emulator initially failed its free-disk check. It later sta
 
 - A user reported that Bluetooth input and rumble worked with Astris through OpenJoystickDriver. Compatibility across Mac and Android models, Astris split-screen behavior, battery life and end-to-end latency still need independent device testing.
 - Native gyro requires a gyroscope. Tilt steering requires a rotation-vector or fused gravity sensor, and its neutral reference requires an upright hold.
-- Standard gamepad data sets the two DSU touch contacts inactive. Rumble uses a single phone vibrator. Standard playback uses the strongest incoming motor level. The experimental Bluetooth playback combines the energy from both motors and frequency bands.
+- Standard gamepad data sets the two DSU touch contacts inactive. Rumble uses a single phone vibrator. Direct playback uses the strongest incoming motor level. Immersive Bluetooth playback combines the energy from both motors and frequency bands.
 - Android can reserve system gestures and can ignore an app’s landscape request on large displays. The UI uses safe display insets and normalized control positions.

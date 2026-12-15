@@ -36,6 +36,12 @@ class Storage(context: Context) {
     fun selected(): String = prefs.getString("selected", "standard") ?: "standard"
     fun settings(): Settings = Configuration.decodeSettings(prefs.getString("settings", "{}") ?: "{}")
 
+    internal fun bluetoothHistory(): List<String> = prefs.getString("bluetoothHistory", null)?.split(',').orEmpty()
+
+    internal fun saveBluetoothHistory(addresses: List<String>) {
+        prefs.edit { putString("bluetoothHistory", addresses.joinToString(",")) }
+    }
+
     fun saveProfiles(profiles: List<Profile>, selected: String) {
         prefs.edit {
             putString("profiles", Configuration.saveProfiles(profiles))

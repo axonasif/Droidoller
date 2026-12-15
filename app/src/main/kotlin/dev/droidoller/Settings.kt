@@ -246,11 +246,13 @@ private fun FeedbackSettings(activity: MainActivity, wide: Boolean) {
                     activity.applySettings(if (bluetooth) settings.copy(bluetoothRumble = it) else settings.copy(gameRumble = it))
                 }
                 if (activity.gameRumbleEnabled) {
-                    val appName = stringResource(R.string.app_name)
                     Choice("Rumble playback", settings.rumblePlayback, RumblePlayback.entries,
-                        { if (it == RumblePlayback.PEANUTS) "Peanuts Native · Experimental" else appName }) {
+                        { if (it == RumblePlayback.IMMERSIVE) "Immersive" else "Direct" }) {
                         activity.applySettings(settings.copy(rumblePlayback = it))
                     }
+                    Hint(if (settings.rumblePlayback == RumblePlayback.IMMERSIVE)
+                        "Keeps quiet and sustained effects smooth. In Bluetooth mode it mixes both motors."
+                        else "Follows the strongest incoming motor signal.")
                     Meter("Rumble intensity", settings.rumbleStrength, .05f..1f, percent(settings.rumbleStrength),
                         { activity.applySettings(settings.copy(rumbleStrength = it)) })
                     TextButton(onClick = activity::testGameRumble) { Text("Test vibration") }
