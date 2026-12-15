@@ -5,18 +5,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BluetoothDiagnosticsTest {
-    @Test fun missingRegistrationConfirmationRecoversTwiceAndThenWaitsForANewStart() {
+    @Test fun missingRegistrationConfirmationRetriesOnceAndThenWaitsForANewStart() {
         val recovery = HidStartupRecovery()
         assertEquals(1, recovery.attempt)
         assertEquals(750L, recovery.nextDelay(HidStartupFailure.REGISTRATION_TIMEOUT))
         assertEquals(2, recovery.attempt)
-        assertEquals(1_500L, recovery.nextDelay(HidStartupFailure.REGISTRATION_REJECTED))
-        assertEquals(3, recovery.attempt)
+        assertNull(recovery.nextDelay(HidStartupFailure.REGISTRATION_REJECTED))
+        assertEquals(2, recovery.attempt)
         assertNull(recovery.nextDelay(HidStartupFailure.SERVICE_LOST))
         recovery.reset()
         assertEquals(1, recovery.attempt)
         assertNull(recovery.nextDelay(HidStartupFailure.PERMISSION))
         assertEquals(750L, recovery.nextDelay(HidStartupFailure.PROXY_TIMEOUT))
+    }
+
+    @Test fun retryKeepsTheLastErrorUntilBluetoothSucceedsOrIsStopped() {
+        val timeout = BluetoothStatus(BluetoothState.ERROR, error = HidStartupFailure.REGISTRATION_TIMEOUT.message)
+        val retry = BluetoothStatus(BluetoothState.STARTING).retainingRetryErrorFrom(timeout)
+        assertEquals(BluetoothState.STARTING, retry.state)
+        assertEquals(timeout.error, retry.error)
+
+        val newFailure = BluetoothStatus(BluetoothState.STARTING, error = HidStartupFailure.SERVICE_LOST.message)
+        assertEquals(newFailure, newFailure.retainingRetryErrorFrom(retry))
+        assertNull(BluetoothStatus(BluetoothState.READY).retainingRetryErrorFrom(retry).error)
+        assertNull(BluetoothStatus().retainingRetryErrorFrom(retry).error)
+
+        val hostFailure = BluetoothStatus(BluetoothState.READY, error = "Could not connect")
+        val hostRetry = BluetoothStatus(BluetoothState.CONNECTING).retainingRetryErrorFrom(hostFailure)
+        assertEquals(hostFailure.error, hostRetry.error)
+        assertNull(BluetoothStatus(BluetoothState.CONNECTED).retainingRetryErrorFrom(hostRetry).error)
     }
 
     @Test fun journalKeepsTheNewestEventsAcrossRelaunchAndMirrorsOneLinePerEvent() {

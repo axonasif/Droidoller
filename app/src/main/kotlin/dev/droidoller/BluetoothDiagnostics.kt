@@ -41,7 +41,7 @@ internal enum class HidStartupFailure(val message: String, val retryable: Boolea
     PERMISSION("Allow Nearby devices to use Bluetooth gamepad mode.", retryable = false),
 }
 
-/** A foreground session can recover twice. Stop, a new foreground session, or a manual retry starts a new budget. */
+/** The initial attempt and one automatic retry share a budget. A manual retry or a new foreground session resets it. */
 internal class HidStartupRecovery {
     var attempt = 1
         private set
@@ -49,7 +49,12 @@ internal class HidStartupRecovery {
     fun reset() { attempt = 1 }
 
     fun nextDelay(failure: HidStartupFailure): Long? {
-        if (!failure.retryable || attempt >= 3) return null
-        return if (attempt++ == 1) 750L else 1_500L
+        if (!failure.retryable || attempt >= MAX_ATTEMPTS) return null
+        attempt++
+        return 750L
+    }
+
+    companion object {
+        const val MAX_ATTEMPTS = 2
     }
 }

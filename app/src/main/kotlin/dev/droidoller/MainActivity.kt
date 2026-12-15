@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
             if (bluetoothMode || bluetoothWanted) bluetoothJournal.record("Adapter state changed to ${radioName(state)}")
             if (!bluetoothMode || !bluetoothWanted || Build.VERSION.SDK_INT < 28) return
             when (state) {
-                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> bluetooth?.stop()
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> bluetooth?.stop(keepLastError = true)
                 BluetoothAdapter.STATE_ON -> resumeBluetooth()
             }
         }

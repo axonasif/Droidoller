@@ -30,7 +30,12 @@ internal data class BluetoothStatus(
     val error: String? = null,
     val paired: List<BluetoothHost> = emptyList(),
     val recent: List<BluetoothHost> = emptyList(),
-)
+) {
+    fun retainingRetryErrorFrom(previous: BluetoothStatus): BluetoothStatus =
+        if ((state == BluetoothState.STARTING || state == BluetoothState.CONNECTING) && error == null && previous.error != null) {
+            copy(error = previous.error)
+        } else this
+}
 
 /** Classic HID device and its report state live on one worker. Android controls pairing and encryption. */
 @RequiresApi(28)
@@ -95,7 +100,7 @@ internal class BluetoothPad(
         val active = session
         if (active?.registered == false) {
             journal.record("Activity paused during HID startup; releasing the pending session")
-            stopOnWorker()
+            stopOnWorker(BluetoothStatus(error = status.error))
         } else {
             active?.pause()
         }
@@ -114,7 +119,7 @@ internal class BluetoothPad(
         if (!foreground || !registrationWindowFocused) return
         val radio = adapter
         val radioState = radio?.state
-        journal.record("HID start attempt ${recovery.attempt}/3; adapter state=${radioState ?: "unavailable"}")
+        journal.record("HID start attempt ${recovery.attempt}/${HidStartupRecovery.MAX_ATTEMPTS}; adapter state=${radioState ?: "unavailable"}")
         if (radio == null || radioState != BluetoothAdapter.STATE_ON) return
         rumbleCommands = 0
         rumbleInput.reset()
@@ -141,7 +146,7 @@ internal class BluetoothPad(
 
     fun flushInput() = enqueue { session?.sendInput() }
 
-    fun stop() = enqueue { shutdown() }
+    fun stop(keepLastError: Boolean = false) = enqueue { shutdown(keepLastError) }
 
     fun close() {
         queue.post {
@@ -162,7 +167,8 @@ internal class BluetoothPad(
         }
     }
 
-    private fun publish(value: BluetoothStatus) {
+    private fun publish(candidate: BluetoothStatus) {
+        val value = candidate.retainingRetryErrorFrom(status)
         if (value == status) return
         if (value.state != status.state) journal.record("Gamepad state: ${status.state} → ${value.state}")
         status = value
@@ -179,7 +185,7 @@ internal class BluetoothPad(
         rumbleInput.takePeak()
     }
 
-    private fun stopOnWorker(next: BluetoothStatus = BluetoothStatus(BluetoothState.OFF)) {
+    private fun stopOnWorker(next: BluetoothStatus) {
         val previous = session
         session = null
         previous?.close()
@@ -187,10 +193,10 @@ internal class BluetoothPad(
         publish(next)
     }
 
-    private fun shutdown() {
+    private fun shutdown(keepLastError: Boolean = false) {
         foreground = false
         cancelRestart()
-        stopOnWorker()
+        stopOnWorker(BluetoothStatus(error = if (keepLastError) status.error else null))
     }
 
     private fun cancelRestart() {
@@ -206,7 +212,7 @@ internal class BluetoothPad(
             stopOnWorker(BluetoothStatus(BluetoothState.ERROR, error = failure.message))
             return
         }
-        stopOnWorker(BluetoothStatus(BluetoothState.STARTING, error = "${failure.message} Retrying…"))
+        stopOnWorker(BluetoothStatus(BluetoothState.STARTING, error = failure.message))
         restartPending = true
         journal.record("Scheduling fresh proxy and registration after ${delay} ms")
         queue.postDelayed(restart, delay)

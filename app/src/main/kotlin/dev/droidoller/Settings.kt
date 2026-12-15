@@ -336,7 +336,6 @@ internal fun Diagnostics(activity: MainActivity, stats: ServerStats, addresses: 
         Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (activity.bluetoothMode) {
                 val status = activity.bluetoothStatus
-                BluetoothEventLog(activity)
                 PanelGroup("Bluetooth HID") {
                     DiagnosticRow("State", status.state.display())
                     DiagnosticRow("Host", status.host ?: "None")
@@ -346,6 +345,7 @@ internal fun Diagnostics(activity: MainActivity, stats: ServerStats, addresses: 
                     status.error?.let { Text(it, color = Notice, fontSize = 12.sp) }
                     Hint("A host can accept controller input without sending rumble.")
                 }
+                BluetoothEventLog(activity)
                 return@Column
             }
             PanelGroup("DSU network") {
