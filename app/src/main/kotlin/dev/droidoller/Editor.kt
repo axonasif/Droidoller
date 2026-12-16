@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.droidoller.core.Axis
 import dev.droidoller.core.Button
@@ -184,7 +183,7 @@ internal fun Editor(activity: MainActivity) {
     }
     BackHandler { if (testing) testing = false else close() }
     if (exit || reset) {
-        AlertDialog(onDismissRequest = { exit = false; reset = false },
+        AppAlertDialog(onDismissRequest = { exit = false; reset = false },
             title = { Text(if (exit) "Discard layout changes?" else "Reset layout?") },
             text = { Text(if (exit) "Your saved profile will be kept." else "Restore the preset controls and settings. You can undo this in the editor.") },
             confirmButton = { TextButton(onClick = {
@@ -262,9 +261,9 @@ internal fun Editor(activity: MainActivity) {
     }
 
     if (inspectorOpen) {
-        Dialog(onDismissRequest = { inspectorOpen = false },
+        AppDialog(onDismissRequest = { inspectorOpen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
                 Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f).fillMaxHeight(.88f),
                     color = Panel, shape = ActionCorner, tonalElevation = 0.dp) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {

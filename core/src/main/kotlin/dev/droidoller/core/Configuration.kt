@@ -24,6 +24,7 @@ data class Settings(
     val bluetoothAutoReconnect: Boolean = true,
     val showInputTiming: Boolean = false,
     val stickFeedback: StickFeedbackSettings = StickFeedbackSettings(),
+    val fullscreen: Boolean = true,
 )
 
 object Configuration {
@@ -77,7 +78,7 @@ object Configuration {
     fun encodeSettings(s: Settings) = JSONObject()
         .put("schema", 1).put("port", s.port).put("rate", s.rate)
         .put("haptics", s.haptics).put("hapticStrength", s.hapticStrength.toDouble())
-        .put("animations", s.animations).put("brightness", s.brightness.toDouble())
+        .put("animations", s.animations).put("brightness", s.brightness.toDouble()).put("fullscreen", s.fullscreen)
         .put("snapToGrid", s.snapToGrid).put("gridDp", s.gridDp)
         .put("gameRumble", s.gameRumble).put("rumbleStrength", s.rumbleStrength.toDouble())
         .put("transport", s.transport.name).put("bluetoothRumble", s.bluetoothRumble)
@@ -102,6 +103,7 @@ object Configuration {
             hapticStrength = o.optDouble("hapticStrength").valid(.05f, 1f, defaults.hapticStrength),
             animations = o.optBoolean("animations", true),
             brightness = o.optDouble("brightness", 0.0).valid(0f, 1f, 0f),
+            fullscreen = o.optBoolean("fullscreen", defaults.fullscreen),
             snapToGrid = o.optBoolean("snapToGrid", true),
             gridDp = o.optInt("gridDp").takeIf { it in GRID_SPACING } ?: 16,
             gameRumble = o.optBoolean("gameRumble", defaults.gameRumble),

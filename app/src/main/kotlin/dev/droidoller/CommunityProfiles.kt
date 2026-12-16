@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,7 +60,7 @@ internal fun openGitHubPage(activity: MainActivity, page: String) {
 internal fun NewProfileDialog(activity: MainActivity, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var base by remember { mutableStateOf<Profile?>(null) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New profile") },
         text = {
@@ -87,7 +86,7 @@ internal fun NewProfileDialog(activity: MainActivity, onDismiss: () -> Unit) {
 @Composable
 internal fun SubmitProfileDialog(profile: Profile, onDismiss: () -> Unit, submit: (Profile) -> Unit) {
     var author by remember(profile.id) { mutableStateOf(profile.author) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Submit to community") },
         text = {
@@ -111,7 +110,7 @@ internal fun SubmitProfileDialog(profile: Profile, onDismiss: () -> Unit, submit
 internal fun CommunitySubmissionLinks(activity: MainActivity, onDismiss: () -> Unit) {
     var owner by rememberSaveable { mutableStateOf("") }
     val links = CommunityForkLinks.fromOwner(owner)
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Share your profile on GitHub") },
         text = {

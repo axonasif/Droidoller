@@ -35,9 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.DsuServer
 import dev.droidoller.core.GameRumble
@@ -1049,11 +1046,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateWindow() {
         val gaming = screen == Screen.GAME
-        val immersive = gaming || screen == Screen.EDITOR
-        val insets = WindowCompat.getInsetsController(window, window.decorView)
-        insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (immersive) insets.hide(WindowInsetsCompat.Type.systemBars())
-        else insets.show(WindowInsetsCompat.Type.systemBars())
+        window.applyFullscreen(settings.fullscreen)
         if (gaming) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val brightness = settings.brightness

@@ -75,7 +75,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     if (rename) {
         var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }
         var description by rememberSaveable(profile.id) { mutableStateOf(profile.displayDescription()) }
-        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Profile details") },
+        AppAlertDialog(onDismissRequest = { rename = false }, title = { Text("Profile details") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(),
@@ -96,7 +96,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
             }, dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
     }
     if (delete || reset) {
-        AlertDialog(onDismissRequest = { delete = false; reset = false },
+        AppAlertDialog(onDismissRequest = { delete = false; reset = false },
             title = { Text(if (delete) "Delete profile?" else "Reset profile?") },
             text = { Text(if (delete) "This removes ${profile.name} from this phone." else
                 "This restores the original controls and mappings for ${profile.name}.") },

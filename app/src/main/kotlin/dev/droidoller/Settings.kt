@@ -217,6 +217,7 @@ private fun ControllerSettings(activity: MainActivity, wide: Boolean) {
         }
     }, trailing = {
         PanelGroup("Haptics and appearance") {
+            Toggle("Fullscreen", settings.fullscreen) { activity.applySettings(settings.copy(fullscreen = it)) }
             Toggle("Touch haptics", settings.haptics) { activity.applySettings(settings.copy(haptics = it)) }
             if (settings.haptics) {
                 Meter("Haptic intensity", settings.hapticStrength, .05f..1f, percent(settings.hapticStrength),
@@ -403,7 +404,7 @@ private fun BluetoothEventLog(activity: MainActivity) {
         }
     }
     if (fullLog) {
-        AlertDialog(onDismissRequest = { fullLog = false }, title = { Text("Bluetooth event log") },
+        AppAlertDialog(onDismissRequest = { fullLog = false }, title = { Text("Bluetooth event log") },
             text = {
                 SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(entries.joinToString("\n"), fontFamily = FontFamily.Monospace,

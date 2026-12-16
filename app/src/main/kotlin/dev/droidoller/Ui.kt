@@ -36,7 +36,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import dev.droidoller.core.Control
@@ -107,29 +106,32 @@ internal fun Droidoller(activity: MainActivity) {
     }
     BackHandler(screen != Screen.HOME && screen != Screen.EDITOR) { activity.show(Screen.HOME) }
     var settingsSection by rememberSaveable { mutableStateOf(SettingsSection.NETWORK) }
-    MaterialTheme(colorScheme = nexusColors) {
-        if (activity.bluetoothMode && activity.bluetoothPickerOpen) BluetoothDevicePicker(activity)
-        Surface(Modifier.fillMaxSize(), color = Ink, contentColor = MaterialTheme.colorScheme.onBackground) {
-            val insets = if (screen == Screen.GAME || screen == Screen.EDITOR)
-                WindowInsets.displayCutout.union(WindowInsets.waterfall)
-                else WindowInsets.safeDrawing
-            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
-                val minimumWide = 620.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val wide = maxWidth >= minimumWide && maxWidth > maxHeight
-                Column(Modifier.fillMaxSize()) {
-                    if (screen != Screen.GAME && screen != Screen.EDITOR) Navigation(activity, stats, wide)
-                    when (screen) {
-                        Screen.HOME -> Home(activity, stats, addresses, wide)
-                        Screen.PROFILES -> Profiles(activity, wide)
-                        Screen.SETTINGS -> SettingsScreen(activity, stats, addresses, wide, settingsSection) {
-                            settingsSection = it
+    val fullscreen = activity.settings.fullscreen
+    CompositionLocalProvider(LocalFullscreen provides fullscreen) {
+        MaterialTheme(colorScheme = nexusColors) {
+            if (activity.bluetoothMode && activity.bluetoothPickerOpen) BluetoothDevicePicker(activity)
+            Surface(Modifier.fillMaxSize(), color = Ink, contentColor = MaterialTheme.colorScheme.onBackground) {
+                val insets = if (fullscreen)
+                    WindowInsets.displayCutout.union(WindowInsets.waterfall).union(WindowInsets.ime)
+                    else WindowInsets.safeDrawing
+                BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
+                    val minimumWide = 620.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val wide = maxWidth >= minimumWide && maxWidth > maxHeight
+                    Column(Modifier.fillMaxSize()) {
+                        if (screen != Screen.GAME && screen != Screen.EDITOR) Navigation(activity, stats, wide)
+                        when (screen) {
+                            Screen.HOME -> Home(activity, stats, addresses, wide)
+                            Screen.PROFILES -> Profiles(activity, wide)
+                            Screen.SETTINGS -> SettingsScreen(activity, stats, addresses, wide, settingsSection) {
+                                settingsSection = it
+                            }
+                            Screen.DIAGNOSTICS -> Diagnostics(activity, stats, addresses, wide)
+                            Screen.GAME -> Game(activity, stats, addresses)
+                            Screen.EDITOR -> Editor(activity)
                         }
-                        Screen.DIAGNOSTICS -> Diagnostics(activity, stats, addresses, wide)
-                        Screen.GAME -> Game(activity, stats, addresses)
-                        Screen.EDITOR -> Editor(activity)
                     }
+                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
                 }
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp))
             }
         }
     }
@@ -374,7 +376,7 @@ private fun BluetoothDevicePicker(activity: MainActivity) {
     val status = activity.bluetoothStatus
     val pairing = activity.bluetoothPairing
     val dismiss = if (pairing) activity::finishBluetoothPairing else activity::closeBluetoothPicker
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,

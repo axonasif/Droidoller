@@ -251,6 +251,13 @@ class ConfigurationTest {
         assertFalse(saved.has("volumeDown"))
     }
 
+    @Test fun fullscreenDefaultsOnAndAnOptOutSurvivesReloading() {
+        val defaults = Configuration.decodeSettings("""{"rate":60}""")
+        assertTrue(defaults.fullscreen)
+        val windowed = defaults.copy(fullscreen = false)
+        assertEquals(windowed, Configuration.decodeSettings(Configuration.encodeSettings(windowed)))
+    }
+
     @Test fun recentProfilesKeepExplicitVolumeAssignmentsAndOlderProfilesDefaultToNone() {
         val preset = Presets.baseline("standard")
         val first = preset.controls.first().copy(volumeKeys = setOf(VolumeKey.UP, VolumeKey.DOWN))
