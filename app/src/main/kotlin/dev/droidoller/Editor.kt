@@ -23,14 +23,18 @@ import dev.droidoller.core.ControlKind
 import dev.droidoller.core.Curve
 import dev.droidoller.core.HapticStyle
 import dev.droidoller.core.Labels
+import dev.droidoller.core.MotionConfig
+import dev.droidoller.core.MotionMode
 import dev.droidoller.core.Profile
 import dev.droidoller.core.VolumeKey
 import dev.droidoller.core.Shape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.Locale
+
+private enum class InspectorTab { LAYOUT, CONTROL, MOTION }
 
 private enum class ButtonGesture(val label: String) {
     DIRECT("Direct press"),
@@ -38,30 +42,23 @@ private enum class ButtonGesture(val label: String) {
     ROLL("Roll between face buttons"),
 }
 
-internal data class ProfileDocuments(val import: () -> Unit, val export: (Profile) -> Unit)
+internal data class ProfileDocuments(
+    val import: () -> Unit,
+    val export: (Profile) -> Unit,
+    val submit: (Profile) -> Unit,
+)
 
 @Composable
 internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments {
     val scope = rememberCoroutineScope()
-    var export by remember { mutableStateOf<Profile?>(null) }
+    var export by remember { mutableStateOf<Pair<Profile, Boolean>?>(null) }
     val reader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val source = checkNotNull(activity.contentResolver.openInputStream(uri)) { "Could not open this file." }
-                    val text = source.use { file ->
-                        val bytes = ByteArrayOutputStream()
-                        val buffer = ByteArray(4096)
-                        while (true) {
-                            val length = file.read(buffer)
-                            if (length < 0) break
-                            require(bytes.size() + length <= Configuration.MAX_BYTES) { "Profile files are limited to 256 KiB." }
-                            bytes.write(buffer, 0, length)
-                        }
-                        bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
-                    }
-                    Configuration.import(text)
+                    source.use { Configuration.import(it.readProfileText()) }
                 }
             }
             result.fold(onSuccess = { activity.addProfile(it) },
@@ -69,9 +66,10 @@ internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments 
         }
     }
     val writer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val profile = export
+        val pending = export
         export = null
-        if (uri == null || profile == null) return@rememberLauncherForActivityResult
+        if (uri == null || pending == null) return@rememberLauncherForActivityResult
+        val (profile, submit) = pending
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -79,15 +77,40 @@ internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments 
                         .use { it.write(Configuration.export(profile).toByteArray(Charsets.UTF_8)) }
                 }
             }
-            activity.inform(if (result.isSuccess) "Profile exported." else "Export failed. ${result.exceptionOrNull()?.message.orEmpty()}")
+            result.fold(onSuccess = {
+                if (submit) {
+                    activity.profiles.firstOrNull { it.id == profile.id }?.let {
+                        activity.updateProfile(it.copy(author = profile.author))
+                    }
+                    openCommunityPage(activity, COMMUNITY_UPLOAD)
+                } else activity.inform("Profile exported.")
+            }, onFailure = { activity.inform("Export failed. ${it.message.orEmpty()}") })
         }
     }
-    return ProfileDocuments({ reader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-        { value ->
-            export = value
-            val filename = value.name.replace(Regex("[^a-zA-Z0-9_-]+"), "-").trim('-').ifBlank { "droidoller-profile" }
-            writer.launch("$filename.json")
-        })
+    fun save(value: Profile, submit: Boolean) {
+        export = value to submit
+        val filename = value.name.replace(Regex("[^a-zA-Z0-9_-]+"), "-").trim('-').ifBlank { "droidoller-profile" }
+        writer.launch("$filename.json")
+    }
+    return ProfileDocuments(
+        { reader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        { save(it, false) },
+        { save(it, true) },
+    )
+}
+
+internal fun InputStream.readProfileText() = readBoundedText(Configuration.MAX_BYTES)
+
+internal fun InputStream.readBoundedText(maxBytes: Int): String {
+    val bytes = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(4096)
+    while (true) {
+        val length = read(buffer)
+        if (length < 0) break
+        require(bytes.size() + length <= maxBytes) { "This file is too large." }
+        bytes.write(buffer, 0, length)
+    }
+    return bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
 }
 
 private class History(profile: Profile) {
@@ -145,7 +168,7 @@ internal fun Editor(activity: MainActivity) {
     val gridDp = if (activity.settings.snapToGrid) activity.settings.gridDp else 0
     var testing by remember { mutableStateOf(false) }
     var inspectorOpen by remember { mutableStateOf(false) }
-    var layoutSettings by remember { mutableStateOf(true) }
+    var inspectorTab by remember { mutableStateOf(InspectorTab.LAYOUT) }
     var exit by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     val selectedControl = current.controls.firstOrNull { it.id == selected }
@@ -198,7 +221,7 @@ internal fun Editor(activity: MainActivity) {
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
             if (!testing) TextButton(onClick = {
                 history.finish()
-                layoutSettings = selectedControl == null
+                inspectorTab = if (selectedControl == null) InspectorTab.LAYOUT else InspectorTab.CONTROL
                 inspectorOpen = true
             }) { Text("Settings") }
             TextButton(onClick = {
@@ -212,18 +235,30 @@ internal fun Editor(activity: MainActivity) {
             }, shape = ActionCorner) { Text("Save") }
         }
         HorizontalDivider(color = PanelAlt)
-        ControllerSurface(current, Modifier.fillMaxWidth().weight(1f), activity,
-            mode = if (testing) SurfaceMode.TEST else SurfaceMode.EDIT,
-            selection = selected, gridDp = gridDp, onSelect = {
-                history.finish()
-                selected = it
-            }, onMove = { id, x, y ->
-                history.current.controls.firstOrNull { it.id == id }?.let {
-                    updateControl(it.copy(x = x, y = y), true)
-                }
-            }, onResize = { id, size ->
-                history.current.controls.firstOrNull { it.id == id }?.let { updateControl(it.copy(size = size), true) }
-            }, onDragEnd = history::finish)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            ControllerSurface(current, Modifier.fillMaxSize(), activity,
+                mode = if (testing) SurfaceMode.TEST else SurfaceMode.EDIT,
+                selection = selected, gridDp = gridDp, onSelect = {
+                    history.finish()
+                    selected = it
+                }, onMove = { id, x, y ->
+                    history.current.controls.firstOrNull { it.id == id }?.let {
+                        updateControl(it.copy(x = x, y = y), true)
+                    }
+                }, onResize = { id, size ->
+                    history.current.controls.firstOrNull { it.id == id }?.let { updateControl(it.copy(size = size), true) }
+                }, onDragEnd = history::finish)
+            if (current.controls.isEmpty() && !testing) {
+                OutlinedButton(
+                    onClick = {
+                        inspectorTab = InspectorTab.LAYOUT
+                        inspectorOpen = true
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                    shape = ActionCorner,
+                ) { Text("Add controls") }
+            }
+        }
     }
 
     if (inspectorOpen) {
@@ -234,26 +269,32 @@ internal fun Editor(activity: MainActivity) {
                     color = Panel, shape = ActionCorner, tonalElevation = 0.dp) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            SelectionChip("Layout", layoutSettings || selectedControl == null) { layoutSettings = true }
+                            SelectionChip("Layout", inspectorTab == InspectorTab.LAYOUT) { inspectorTab = InspectorTab.LAYOUT }
                             Spacer(Modifier.width(6.dp))
                             if (selectedControl != null) {
-                                SelectionChip("Selected control", !layoutSettings) { layoutSettings = false }
+                                SelectionChip("Control", inspectorTab == InspectorTab.CONTROL) { inspectorTab = InspectorTab.CONTROL }
+                                Spacer(Modifier.width(6.dp))
                             }
+                            SelectionChip("Motion", inspectorTab == InspectorTab.MOTION) { inspectorTab = InspectorTab.MOTION }
                             Spacer(Modifier.weight(1f))
                             TextButton(onClick = { inspectorOpen = false }) { Text("Done") }
                         }
                         val scroll = rememberScrollState()
-                        LaunchedEffect(layoutSettings, selected) { scroll.scrollTo(0) }
+                        LaunchedEffect(inspectorTab, selected) { scroll.scrollTo(0) }
                         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!layoutSettings && selectedControl != null) {
+                            if (inspectorTab == InspectorTab.MOTION) {
+                                MotionInspector(activity, current, update = { motion, transient ->
+                                    history.edit(history.current.copy(motion = motion), transient)
+                                }, finish = { history.finish() })
+                            } else if (inspectorTab == InspectorTab.CONTROL && selectedControl != null) {
                                 key(selectedControl.id) {
                                     ControlInspector(selectedControl, current, ::updateControl, { history.finish() },
                                         duplicate = { addControl(selectedControl.kind, selectedControl) }, remove = {
                                             history.edit(history.current.copy(
                                                 controls = history.current.controls.filter { it.id != selected }))
                                             selected = null
-                                            layoutSettings = true
+                                            inspectorTab = InspectorTab.LAYOUT
                                         })
                                 }
                             } else {
@@ -335,6 +376,81 @@ internal fun Editor(activity: MainActivity) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MotionInspector(
+    activity: MainActivity, draft: Profile, update: (MotionConfig, Boolean) -> Unit, finish: () -> Unit,
+) {
+    val motion = draft.motion
+    var calibrating by remember { mutableStateOf(false) }
+    var calibrationStatus by remember { mutableStateOf<String?>(null) }
+    if (calibrating && motion.mode.tilt) {
+        DisposableEffect(draft.id) {
+            activity.calibrating(draft)
+            onDispose { activity.calibrating(null) }
+        }
+    }
+    PanelGroup("Motion and tilt steering") {
+        Choice("Motion mode", motion.mode, MotionMode.entries, {
+            when (it) {
+                MotionMode.DISABLED -> "Disabled"
+                MotionMode.NATIVE -> "Native DSU"
+                MotionMode.TILT -> "Tilt steering"
+                MotionMode.BOTH -> "Native and tilt"
+            }
+        }) {
+            if (!it.tilt) {
+                calibrating = false
+                calibrationStatus = null
+            }
+            update(motion.copy(mode = it), false)
+        }
+        if (motion.mode.native && !activity.motion.fullMotion) {
+            Hint("Full native motion requires an accelerometer and gyroscope.")
+        }
+        if (motion.mode.tilt) {
+            if (!activity.motion.tiltAvailable) Hint("This phone does not provide a rotation-vector or gravity sensor.")
+            Choice("Tilt axis", motion.axis, Axis.entries, ::axisName) { update(motion.copy(axis = it), false) }
+            Toggle("Invert steering", motion.inverted) { update(motion.copy(inverted = it), false) }
+            Meter("Tilt range", motion.degrees, 10f..85f, "${motion.degrees.toInt()}°",
+                { update(motion.copy(degrees = it), true) }, finish)
+            Meter("Sensitivity", motion.sensitivity, .25f..3f, factor(motion.sensitivity),
+                { update(motion.copy(sensitivity = it), true) }, finish)
+            Meter("Deadzone", motion.deadzone, 0f.. .6f, percent(motion.deadzone),
+                { update(motion.copy(deadzone = it), true) }, finish)
+            Meter("Smoothing", motion.smoothing, 0f.. .9f, percent(motion.smoothing),
+                { update(motion.copy(smoothing = it), true) }, finish)
+            SectionTitle("Tilt calibration")
+            Hint("Hold the phone upright in your playing position. Neutral is saved on this phone.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (!calibrating) {
+                    TextButton(onClick = {
+                        calibrating = true
+                        calibrationStatus = "Hold the phone steady, then save neutral."
+                    }, enabled = activity.motion.tiltAvailable) { Text("Start calibration") }
+                } else {
+                    TextButton(onClick = {
+                        if (activity.motion.calibrate()) {
+                            calibrating = false
+                            calibrationStatus = "Tilt neutral saved."
+                        } else {
+                            calibrationStatus = "Hold the phone more upright, then try again."
+                        }
+                    }) { Text("Save neutral") }
+                    TextButton(onClick = {
+                        calibrating = false
+                        calibrationStatus = null
+                    }) { Text("Cancel calibration") }
+                }
+                TextButton(onClick = {
+                    activity.motion.reset()
+                    calibrationStatus = "Tilt neutral reset."
+                }, enabled = activity.motion.tiltAvailable) { Text("Reset neutral") }
+            }
+            calibrationStatus?.let { Hint(it) }
         }
     }
 }

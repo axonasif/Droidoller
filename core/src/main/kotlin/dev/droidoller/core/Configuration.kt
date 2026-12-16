@@ -2,6 +2,7 @@ package dev.droidoller.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.UUID
 
 enum class Transport { DSU, BLUETOOTH }
@@ -31,12 +32,26 @@ object Configuration {
     const val MAX_PROFILES = 32
     const val MAX_CONTROLS = 48
     const val MAX_CONTROL_DESCRIPTION = 160
+    const val MAX_AUTHOR = 64
     val GRID_SPACING = listOf(8, 12, 16, 24, 32)
 
+    // Match only the exact prior shipped layouts, so edited or copied profiles survive the preset refresh.
+    private val legacyPresetDigests = setOf(
+        "2c7b73b200e9c9007a0ca33cf9ec8e4ab9f2bc9a2c9e7ad2537a14eafe4cd28d", // Conventional racing
+        "db3e1886142926ca7c491b7db714167c69ae53c98ae3fd8bd24a480d4bed2ad3",
+        "dcca6f4d458b658f01fdc2564450a519038d6d93b7a73b5994d43d7e999e90fe", // Combined racing
+        "3d114d46f3bc1777838dc83f6d160de445878232a8952b57e8271622b97d6aa5",
+        "42219b49800938b0fe1ec228307acfe0bfe16a1ab9c3e5de2ebb13846300a3d4", // Tilt steering
+        "a7ee296e9c53ea2c1a0ab24d5751fe10f95856e2eb69583eeb154e0ad9a6f270",
+    )
+
     fun export(profile: Profile) = encode(profile).toString(2)
-    fun import(source: String): Profile = parse(document(source)).copy(id = newId())
+    fun import(source: String): Profile = decodeProfile(source).copy(id = newId())
+    internal fun decodeProfile(source: String): Profile = parse(document(source))
+    fun createProfile(name: String, base: Profile? = null): Profile =
+        (base ?: Presets.blank).copy(id = newId(), name = name, author = "")
     fun newId(): String = UUID.randomUUID().toString()
-    fun reset(profile: Profile): Profile = Presets.baseline(profile.preset).copy(id = profile.id, name = profile.name)
+    fun reset(profile: Profile): Profile = Presets.baseline(profile.preset).copy(id = profile.id, name = profile.name, author = profile.author)
 
     fun saveProfiles(profiles: List<Profile>): String = JSONArray(profiles.map(::encode)).toString()
     fun loadProfiles(source: String): List<Profile> {
@@ -44,7 +59,16 @@ object Configuration {
         val profiles = (0 until minOf(array.length(), MAX_PROFILES)).mapNotNull {
             runCatching { parse(array.getJSONObject(it)) }.getOrNull()
         }.distinctBy { it.id }
-        return profiles.ifEmpty { Presets.profiles }
+        return profiles.ifEmpty { Presets.profiles }.map { profile ->
+            if (profile.id == profile.preset && profile.id in listOf("racing", "combined", "tilt")) {
+                val baseline = Presets.baseline(profile.id)
+                if (profile != baseline) {
+                    val digest = MessageDigest.getInstance("SHA-256").digest(export(profile).encodeToByteArray()).toHexString()
+                    if (digest in legacyPresetDigests) return@map baseline
+                }
+            }
+            profile
+        }
     }
 
     fun encodeSettings(s: Settings) = JSONObject()
@@ -130,6 +154,7 @@ object Configuration {
 
     private fun encode(p: Profile): JSONObject = JSONObject()
         .put("schema", SCHEMA).put("id", p.id).put("name", p.name).put("preset", p.preset)
+        .apply { if (p.author.isNotBlank()) put("author", p.author) }
         .put("labels", p.labels.name).put("combined", p.combined).put("swipeButtons", p.swipeButtons)
         .put("rollButtons", p.rollButtons)
         .put("showGuideOnFirstPlay", p.showGuideOnFirstPlay)
@@ -201,6 +226,7 @@ object Configuration {
             swipeButtons = o.optBoolean("swipeButtons"),
             rollButtons = o.optBoolean("rollButtons") && !o.optBoolean("swipeButtons"),
             showGuideOnFirstPlay = o.optBoolean("showGuideOnFirstPlay", true),
+            author = o.safeString("author", MAX_AUTHOR, ""),
         )
     }
 

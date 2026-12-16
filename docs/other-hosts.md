@@ -6,7 +6,7 @@
 
 1. Open **Controllers → Alternate Input Sources** in Dolphin. Enable **DSU Client**, then add the phone’s IP address and port.
 2. Back in **Controllers**, choose your emulated controller and open **Configure**. For Wii games, for example, select **Emulated Wii Remote** for **Wii Remote 1**.
-3. Select the device whose name begins with `DSUClient/`. Bind each in-game action by pressing its button on the phone or moving the assigned stick. Open **Play** in Droidoller while binding. If the game needs motion, enable **Native DSU** under **Settings → Controller** on the phone and configure the motion inputs in Dolphin. [Dolphin setup screenshots](https://github.com/breeze2/dsu-controller-guides#run-with-dolphin)
+3. Select the device whose name begins with `DSUClient/`. Bind each in-game action by pressing its button on the phone or moving the assigned stick. Open **Play** in Droidoller while binding. If the game needs motion, enable **Native DSU** under **Edit layout → Settings → Motion** on the phone and save the profile and configure the motion inputs in Dolphin. [Dolphin setup screenshots](https://github.com/breeze2/dsu-controller-guides#run-with-dolphin)
 
 ## Cemu
 
@@ -18,7 +18,7 @@
 
 Ryujinx uses Cemuhook for motion. Select a separate supported gamepad, keyboard, or virtual controller as the source of buttons and sticks. A phone in Droidoller’s **Wi-Fi DSU** mode can supply gyro to that player.
 
-1. On the phone, select **Settings → Controller → Motion mode → Native DSU**, then start Wi-Fi DSU and keep Droidoller open in gameplay.
+1. On the phone, select **Edit layout → Settings → Motion → Motion mode → Native DSU**, save the profile, then start Wi-Fi DSU and keep Droidoller open in gameplay.
 2. In Ryujinx’s input settings, enable **Motion**, open its configuration, and choose **Use CemuHook compatible motion** if available.
 3. Enter the phone’s IP and port and set **Controller Slot** to **0**. Save and check the result in a game that uses motion. [Ryujinx motion setup screenshots](https://github.com/breeze2/dsu-controller-guides#run-with-ryujinx-on-windows) · [Ryujinx Cemuhook client source](https://github.com/alula/Ryujinx/blob/qlaunch/src/Ryujinx.Input/Motion/CemuHook/Client.cs)
 

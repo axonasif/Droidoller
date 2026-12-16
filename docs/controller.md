@@ -6,14 +6,18 @@ Choose and customize profiles, then tune how the controller responds while you p
 
 | Preset | Layout |
 | --- | --- |
-| Standard gamepad | Independent left and right sticks, D-pad, Nintendo face buttons, shoulders, triggers, plus/minus, stick clicks, Home and Capture |
-| Conventional racing | Upper-right steering, lower-right throttle and brake, drift/item on the left, rear-view and pause in the middle |
-| Combined racing | Two right-side sticks that each steer and control throttle, with drift and item accessible to the left thumb |
-| Tilt steering | Phone tilt for steering, lower-right touch throttle and brake, and the same racing buttons |
+| Mario Kart (default) | Left stick, face buttons, D-pad, drift, and an item button mapped to Volume Up. **Hold** latches the item button. |
+| Standard gamepad | Independent left and right sticks, D-pad, Nintendo face buttons, shoulders, triggers, plus/minus, stick clicks, Home and Capture. |
+| Combined racing | One right-side stick for proportional steering and throttle or brake, with drift and item buttons on the left. |
+| Tilt steering | Phone tilt for steering, with touchscreen accelerate, brake, drift, item, rear-view and pause. |
 
-[Combined racing layout preview](combined-racing-preview.png)
+Open **Profiles → New profile** to start from scratch or copy an existing profile, then open the editor to place and map controls. You can rename, duplicate, reset or delete profiles. **Restore missing presets** adds built-ins you previously deleted. Each profile remembers its controls, appearance, axis routing and motion settings.
 
-All four presets are editable. **Profiles** lets you rename, duplicate, reset or delete profiles. **Restore missing presets** adds built-ins you previously deleted. A profile remembers its controls, appearance, axis routing and motion settings. App settings and calibration are stored locally on the phone.
+### Community profiles
+
+Open **Profiles → Search community** to search by game or layout name, preview a result and import an editable copy. The app looks up the list on GitHub when you open search. You can also open the [community profiles folder on GitHub](../community-profiles/) and import a downloaded JSON file with **Import JSON**.
+
+To share a profile, choose **Submit to community**, optionally enter your GitHub username or display name, and save the JSON. Upload the file from GitHub when the browser opens, then submit your changes for review. If GitHub asks, fork the repo and propose the file in a pull request. The optional `author` field appears in search previews and in the profile library after import.
 
 ### Button mappings
 
@@ -30,26 +34,19 @@ The DSU face-button fields are positional. The label style changes the text disp
 
 ### Combined joystick mode
 
-In **Combined racing**, both joysticks route horizontal movement to **Left X** and vertical movement to **Right Y**. The preset is configured for positive Right Y as throttle and negative Right Y as brake. Match the axes and signed directions to your receiving emulator’s bindings. If your existing bindings have the opposite throttle polarity, flip both participating Y inversions or change the corresponding client binding.
+In **Combined racing**, the touchscreen stick maps horizontal movement to **Left X** and vertical movement to **Right Y**. Up applies proportional throttle and down applies proportional brake with the corresponding emulator bindings. Diagonal movement applies steering and throttle or brake together without generating digital button events.
 
-| Physical stick | Left/right | Up | Down |
-| --- | --- | --- | --- |
-| Upper right | Steer left/right | Throttle | Brake |
-| Lower right | Steer left/right | Brake | Throttle |
-
-The upper stick’s Y starts uninverted and the lower stick’s Y starts inverted. The conventional and tilt presets also invert their lower throttle stick so a downward pull sends the same positive Right Y. Horizontal input remains consistent across both combined sticks. Diagonals carry steering and throttle/brake at the same time, proportionally. The feature never generates A or B presses.
-
-Set **Combined sticks** in the editor, choose its shared X and Y targets, and mark each participating joystick **Use combined mapping**. Other joysticks retain their own axes. The most recently meaningfully moved group member owns both outputs. Small movement below the ownership threshold leaves the current owner in place. On release the group falls back to a joystick still held, or centers when all are released. If several sources write to the same logical axis, the strongest absolute value wins. Use distinct target axes when you want both dimensions independently.
+Set **Combined sticks** in the editor, choose the shared X and Y targets, and mark each participating joystick **Use combined mapping**. The starting preset has one stick. To add a second stick that accelerates when pulled down, enable **Invert vertical** on it. The most recently meaningfully moved group member owns both outputs. Small movements leave the current owner in place. Releasing it falls back to a stick that is still held, or centers the axes when all sticks are released. If several sources write to the same logical axis, the strongest absolute value wins.
 
 ### Layout editing
 
-Open **Edit layout** from Play or Profiles. Drag controls directly on the full-size canvas. To resize or change a mapping, tap the control and open **Settings → Selected control**. Its settings include radius, label, opacity, color and visibility. Joystick settings also include inversion, deadzone, gain, response curve, travel range, fixed or floating origin, and circular or square normalization.
+Open **Edit layout** from Play or Profiles. Drag controls directly on the full-size canvas. To resize or change a mapping, tap the control and open **Settings → Control**. Its settings include radius, label, opacity, color and visibility. Joystick settings also include inversion, deadzone, gain, response curve, travel range, fixed or floating origin, and circular or square normalization.
 
 Switch between **Edit** and **Test** on the same canvas to try unsaved changes at gameplay size. The preview on the Play screen is also interactive and scales the gameplay proportions to fit its panel. Both previews show local input. Gameplay uses the saved layout.
 
 ### First-play control guide
 
-Select any control and enter optional text in **Settings → Selected control → What this control does**. For example, leave the visible label as **L** and write “Trail a shell behind the kart for defense.” Guides highlight one annotated control at a time on the actual layout. The guide appears above the controller, and the controls remain active.
+Select any control and enter optional text in **Settings → Control → What this control does**. For example, leave the visible label as **L** and write “Trail a shell behind the kart for defense.” Guides highlight one annotated control at a time on the actual layout. The guide appears above the controller, and the controls remain active.
 
 Profiles with descriptions open the guide the first time you play them. Choose **Done** or **Skip** to dismiss it. Open **Guide** in the gameplay header to see it again. You can turn off **Show control guide on first play** under the editor’s **Settings → Layout**. Descriptions are included in profile exports, and an imported profile starts with its own guide history.
 
@@ -67,7 +64,7 @@ Open the layout editor and choose **Settings → Layout → Button gestures**. *
 
 ### Tap to hold
 
-Select a touchscreen button in **Edit layout**, then open **Settings → Selected control → Button actions** and turn on **Tap to hold**. For example, map it to **L** to trail an item in Mario Kart while both thumbs handle other controls. Tap it again to release. Its highlight marks that button’s latch. A regular button mapped to the same output can still light up while the latch holds it.
+Select a touchscreen button in **Edit layout**, then open **Settings → Control → Button actions** and turn on **Tap to hold**. For example, map it to **L** to trail an item in Mario Kart while both thumbs handle other controls. Tap it again to release. Its highlight marks that button’s latch. A regular button mapped to the same output can still light up while the latch holds it.
 
 You can add a regular **L** elsewhere on the layout. Pressing that duplicate ends the hold and sends a fresh **L** press after a brief release, so the game can detect both events. Use a direct touch or an assigned volume key to activate a tap-to-hold button. Held outputs clear when the app loses focus or gameplay ends.
 
@@ -81,11 +78,11 @@ Compare **Nonzero rumble reports** under **Diagnostics → Bluetooth HID** befor
 
 ### Volume buttons and touch haptics
 
-In **Edit layout**, select a button and open **Settings → Selected control → Button actions → Volume key**. Assign Volume up, Volume down, or both in that profile. The button shows the assignment under its label. If a key is shared, its button settings show how many other controls it activates. An unassigned key adjusts system volume.
+In **Edit layout**, select a button and open **Settings → Control → Button actions → Volume key**. Assign Volume up, Volume down, or both in that profile. The button shows the assignment under its label. If a key is shared, its button settings show how many other controls it activates. An unassigned key adjusts system volume.
 
 Droidoller keeps brief taps visible for 35 ms and separates rapid presses of the same logical button with a 17 ms release. Independent sources that hold a button keep it active until they release it. For touch feedback, higher **Haptic intensity** increases pulse duration and, on supported phones, amplitude.
 
-The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Controller → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Selected control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
+The four face positions have distinct pulses. Shoulders feel like a firmer bumper, triggers build in strength, and the D-pad uses a short step. Compare them under **Settings → Controller → Test touch haptics**. To choose a different signature or silence one control, select the button or D-pad in **Edit layout**, then open **Settings → Control → Haptic feel**. Use **Test** on the editor canvas to try the result. Phones without amplitude control use pulse timing to distinguish the patterns.
 
 ### Stick feedback
 
@@ -107,7 +104,7 @@ Enable **Show touch-to-send timing** in **Settings → Network** for an optional
 
 ### Button macros
 
-Open **Edit layout**, tap a touchscreen button, and go to **Settings → Selected control**. Turn on **Button macro** in **Button actions**. Its DSU mapping becomes the first output. For **R → A** with Nintendo labels, set **First output** to **R** and **Final output** to **A**, then save the profile.
+Open **Edit layout**, tap a touchscreen button, and go to **Settings → Control**. Turn on **Button macro** in **Button actions**. Its DSU mapping becomes the first output. For **R → A** with Nintendo labels, set **First output** to **R** and **Final output** to **A**, then save the profile.
 
 ![The profile editor with R as the first macro output and A as the final output](button-macro.png)
 
@@ -117,6 +114,6 @@ Macros save with the profile and are included in its JSON export. Leaving gamepl
 
 ### Motion and tilt calibration
 
-Open **Settings → Controller**. Choose **Disabled**, **Native DSU**, **Tilt steering**, or **Native and tilt**. Tilt steering uses the rotation vector or fused gravity sensor to measure rotation relative to gravity in screen coordinates. Hold the phone reasonably upright. Choose **Start calibration**, hold your comfortable neutral position, then choose **Save neutral**. The game toolbar also offers **Calibrate tilt** when tilt is enabled. **Reset neutral** restores the default upright reference.
+Open **Edit layout → Settings → Motion**. Choose **Disabled**, **Native DSU**, **Tilt steering**, or **Native and tilt**, then save the profile. Tilt steering uses the rotation vector or fused gravity sensor to measure rotation relative to gravity in screen coordinates. Hold the phone reasonably upright. Choose **Start calibration**, hold your comfortable neutral position, then choose **Save neutral**. The game toolbar also offers **Calibrate tilt** when tilt is enabled. **Reset neutral** restores the default upright reference. Neutral calibration is saved locally when you choose **Save neutral** and is specific to the phone and profile.
 
 Adjust the tilt axis, angular range, gain, deadzone, smoothing and inversion for the selected profile. Native DSU motion uses the accelerometer in g and gyroscope in degrees per second. The app remaps Android coordinates into the current landscape orientation before serializing DSU motion. Flat, face-up neutral corresponds to DSU acceleration `(0, -1, 0)`. The accelerometer timestamp uses Android’s monotonic sensor clock and only advances on new accelerometer samples.

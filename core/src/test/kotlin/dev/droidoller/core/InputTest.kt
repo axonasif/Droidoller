@@ -230,8 +230,30 @@ class InputTest {
         assertSame(pressed, input.snapshot)
     }
 
-    @Test fun combinedRacingUsesProportionalAnalogAndOppositeVerticalDefaults() {
+    private fun dualCombinedProfile(): Profile {
         val profile = Presets.baseline("combined")
+        val upper = profile.controls.single { it.kind == ControlKind.STICK }
+        val lower = upper.copy(id = "lower", stick = upper.stick.copy(xAxis = Axis.NONE, yAxis = Axis.RY, invertY = true))
+        return profile.copy(controls = profile.controls + lower)
+    }
+
+    @Test fun combinedPresetRoutesOneStickToSteeringAndThrottle() {
+        val profile = Presets.baseline("combined")
+        val input = InputState(profile)
+        val stick = profile.controls.single { it.kind == ControlKind.STICK }
+        input.stick(stick, Vec(.4f, .6f))
+        assertTrue(input.snapshot.lx > 0f)
+        assertTrue(input.snapshot.ry > 0f)
+        input.stick(stick, Vec(-.4f, -.6f))
+        assertTrue(input.snapshot.lx < 0f)
+        assertTrue(input.snapshot.ry < 0f)
+        assertEquals(0, input.snapshot.buttons)
+        input.release(stick.id)
+        assertEquals(PadState(), input.snapshot)
+    }
+
+    @Test fun combinedSticksUseProportionalAnalogAndIndependentVerticalInversion() {
+        val profile = dualCombinedProfile()
         val input = InputState(profile)
         val top = profile.controls.first { it.id == "upper" }
         val bottom = profile.controls.first { it.id == "lower" }
@@ -257,7 +279,7 @@ class InputTest {
     }
 
     @Test fun mostRecentMeaningfulJoystickOwnsGroupAndFallsBackWhenReleased() {
-        val profile = Presets.baseline("combined")
+        val profile = dualCombinedProfile()
         val input = InputState(profile)
         val top = profile.controls.first { it.id == "upper" }
         val bottom = profile.controls.first { it.id == "lower" }
@@ -284,7 +306,7 @@ class InputTest {
     }
 
     @Test fun conventionalRacingAndSelectableCombinedAxes() {
-        val original = Presets.baseline("racing")
+        val original = dualCombinedProfile().copy(combined = false)
         val top = original.controls.first { it.id == "upper" }
         val bottom = original.controls.first { it.id == "lower" }
         val input = InputState(original)
@@ -304,7 +326,7 @@ class InputTest {
     }
 
     @Test fun centeringAnInactiveCombinedStickCannotZeroTheOtherStick() {
-        val profile = Presets.baseline("combined")
+        val profile = dualCombinedProfile()
         val input = InputState(profile)
         val top = profile.controls.first { it.id == "upper" }
         val bottom = profile.controls.first { it.id == "lower" }

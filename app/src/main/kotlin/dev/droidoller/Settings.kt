@@ -24,12 +24,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.droidoller.core.Axis
 import dev.droidoller.core.Button
 import dev.droidoller.core.Dsu
 import dev.droidoller.core.HapticStyle
-import dev.droidoller.core.MotionConfig
-import dev.droidoller.core.MotionMode
 import dev.droidoller.core.PadState
 import dev.droidoller.core.RumblePlayback
 import dev.droidoller.core.ServerState
@@ -65,10 +62,7 @@ internal fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (item in SettingsSection.entries.filterNot { it == SettingsSection.FEEDBACK }) {
-                    SelectionChip(item.label, activeSection == item) {
-                        activity.calibrating(false)
-                        onSectionChange(item)
-                    }
+                    SelectionChip(item.label, activeSection == item) { onSectionChange(item) }
                 }
             }
             key(activeSection) {
@@ -172,9 +166,7 @@ private fun NetworkSettings(activity: MainActivity, stats: ServerStats, addresse
 
 @Composable
 private fun ControllerSettings(activity: MainActivity, wide: Boolean) {
-    val motion = activity.profile.motion
     val settings = activity.settings
-    fun setMotion(value: MotionConfig) = activity.updateProfile(activity.profile.copy(motion = value))
 
     SettingsColumns(wide, trailingFirstOnCompact = true, leading = {
         PanelGroup("Game rumble") {
@@ -202,46 +194,6 @@ private fun ControllerSettings(activity: MainActivity, wide: Boolean) {
             }
         }
     }, trailing = {
-        PanelGroup("Motion and tilt steering") {
-            Choice("Motion mode", motion.mode, MotionMode.entries, {
-                when (it) {
-                    MotionMode.DISABLED -> "Disabled"
-                    MotionMode.NATIVE -> "Native DSU"
-                    MotionMode.TILT -> "Tilt steering"
-                    MotionMode.BOTH -> "Native and tilt"
-                }
-            }) { setMotion(motion.copy(mode = it)) }
-            if (motion.mode.native && !activity.motion.fullMotion) {
-                Hint("Full native motion requires an accelerometer and gyroscope.")
-            }
-            if (motion.mode.tilt) {
-                if (!activity.motion.tiltAvailable) Hint("This phone does not provide a rotation-vector or gravity sensor.")
-                Choice("Tilt axis", motion.axis, Axis.entries, ::axisName) { setMotion(motion.copy(axis = it)) }
-                Toggle("Invert steering", motion.inverted) { setMotion(motion.copy(inverted = it)) }
-                Meter("Tilt range", motion.degrees, 10f..85f, "${motion.degrees.toInt()}°",
-                    { setMotion(motion.copy(degrees = it)) })
-                Meter("Sensitivity", motion.sensitivity, .25f..3f, factor(motion.sensitivity),
-                    { setMotion(motion.copy(sensitivity = it)) })
-                Meter("Deadzone", motion.deadzone, 0f.. .6f, percent(motion.deadzone),
-                    { setMotion(motion.copy(deadzone = it)) })
-                Meter("Smoothing", motion.smoothing, 0f.. .9f, percent(motion.smoothing),
-                    { setMotion(motion.copy(smoothing = it)) })
-                Hint("Hold the phone upright in your natural playing position before saving neutral.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (!activity.calibrationOpen) {
-                        TextButton(onClick = { activity.calibrating(true) }, enabled = activity.motion.tiltAvailable) {
-                            Text("Start calibration")
-                        }
-                    } else {
-                        TextButton(onClick = activity::calibrate) { Text("Save neutral") }
-                        TextButton(onClick = { activity.calibrating(false) }) { Text("Done") }
-                    }
-                    TextButton(onClick = { activity.motion.reset(); activity.inform("Tilt neutral reset.") }) {
-                        Text("Reset neutral")
-                    }
-                }
-            }
-        }
         PanelGroup("Haptics and appearance") {
             Toggle("Touch haptics", settings.haptics) { activity.applySettings(settings.copy(haptics = it)) }
             if (settings.haptics) {

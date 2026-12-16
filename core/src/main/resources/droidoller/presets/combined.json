@@ -1,0 +1,29 @@
+{
+  "schema": 5,
+  "id": "combined",
+  "name": "Combined racing",
+  "preset": "combined",
+  "labels": "NINTENDO",
+  "combined": true,
+  "swipeButtons": true,
+  "rollButtons": false,
+  "showGuideOnFirstPlay": true,
+  "combinedX": "LX",
+  "combinedY": "RY",
+  "motion": {
+    "mode": "DISABLED",
+    "axis": "LX",
+    "degrees": 40,
+    "sensitivity": 1,
+    "deadzone": 0.07999999821186066,
+    "smoothing": 0.25,
+    "inverted": false
+  },
+  "controls": [
+    {"id": "drift", "kind": "BUTTON", "x": 0.17000000178813934, "y": 0.3499999940395355, "size": 0.1459999978542328, "label": "DRIFT", "button": "ZR", "opacity": 1, "color": -15520458, "hidden": false, "pressure": false, "stick": {"xAxis": "LX", "yAxis": "LY", "invertX": false, "invertY": false, "sensitivity": 1, "deadzone": 0.07999999821186066, "curve": "LINEAR", "floating": false, "range": 0.800000011920929, "shape": "CIRCLE", "combined": false}},
+    {"id": "item", "kind": "BUTTON", "x": 0.17000000178813934, "y": 0.7300000190734863, "size": 0.1459999978542328, "label": "ITEM", "button": "ZL", "opacity": 1, "color": -14212038, "hidden": false, "pressure": false, "stick": {"xAxis": "LX", "yAxis": "LY", "invertX": false, "invertY": false, "sensitivity": 1, "deadzone": 0.07999999821186066, "curve": "LINEAR", "floating": false, "range": 0.800000011920929, "shape": "CIRCLE", "combined": false}},
+    {"id": "rear", "kind": "BUTTON", "x": 0.4000000059604645, "y": 0.5699999928474426, "size": 0.10599999874830246, "label": "REAR", "button": "NORTH", "opacity": 1, "color": -15130326, "hidden": false, "pressure": false, "stick": {"xAxis": "LX", "yAxis": "LY", "invertX": false, "invertY": false, "sensitivity": 1, "deadzone": 0.07999999821186066, "curve": "LINEAR", "floating": false, "range": 0.800000011920929, "shape": "CIRCLE", "combined": false}},
+    {"id": "pause", "kind": "BUTTON", "x": 0.5199999809265137, "y": 0.25, "size": 0.0860000029206276, "label": "PAUSE", "button": "PLUS", "opacity": 1, "color": -15130326, "hidden": false, "pressure": false, "stick": {"xAxis": "LX", "yAxis": "LY", "invertX": false, "invertY": false, "sensitivity": 1, "deadzone": 0.07999999821186066, "curve": "LINEAR", "floating": false, "range": 0.800000011920929, "shape": "CIRCLE", "combined": false}},
+    {"id": "upper", "kind": "STICK", "x": 0.8069577217102051, "y": 0.5477706789970398, "size": 0.25313881039619446, "label": "↑ THROTTLE", "button": "EAST", "opacity": 1, "color": -15520458, "hidden": false, "pressure": false, "stick": {"xAxis": "LX", "yAxis": "NONE", "invertX": false, "invertY": false, "sensitivity": 1, "deadzone": 0.07999999821186066, "curve": "LINEAR", "floating": false, "range": 0.800000011920929, "shape": "CIRCLE", "combined": true}}
+  ]
+}

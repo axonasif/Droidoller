@@ -121,7 +121,10 @@ internal fun Droidoller(activity: MainActivity) {
                 Column(Modifier.fillMaxSize()) {
                     if (screen != Screen.GAME && screen != Screen.EDITOR) Navigation(activity, stats, wide)
                     when (screen) {
-                        Screen.HOME -> Home(activity, stats, addresses, wide)
+                        Screen.HOME -> Home(activity, stats, addresses, wide, showAbout = {
+                            settingsSection = SettingsSection.ABOUT
+                            activity.show(Screen.SETTINGS)
+                        })
                         Screen.PROFILES -> Profiles(activity, wide)
                         Screen.SETTINGS -> SettingsScreen(activity, stats, addresses, wide, settingsSection) {
                             settingsSection = it
@@ -234,7 +237,9 @@ private fun BluetoothBadge(status: BluetoothStatus) {
 }
 
 @Composable
-private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean) {
+private fun Home(
+    activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean, showAbout: () -> Unit,
+) {
     if (wide) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -242,7 +247,7 @@ private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<Str
         ) {
             Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayPanel(activity, stats)
+                PlayPanel(activity, stats, showAbout)
                 if (!activity.bluetoothMode) Connection(activity, stats, addresses, compact = true)
             }
             PreviewPanel(activity, Modifier.weight(.61f).fillMaxHeight())
@@ -250,7 +255,7 @@ private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<Str
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlayPanel(activity, stats)
+            PlayPanel(activity, stats, showAbout)
             PreviewPanel(activity, Modifier.fillMaxWidth().height(250.dp))
             if (!activity.bluetoothMode) Connection(activity, stats, addresses)
         }
@@ -258,11 +263,15 @@ private fun Home(activity: MainActivity, stats: ServerStats, addresses: List<Str
 }
 
 @Composable
-private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
+private fun PlayPanel(activity: MainActivity, stats: ServerStats, showAbout: () -> Unit) {
     NexusPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TransportPicker(activity)
-            Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = showAbout, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("About") }
+            }
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -886,6 +895,13 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     var reset by remember { mutableStateOf(false) }
     val profile = activity.profile
     val documents = rememberProfileDocuments(activity)
+    var creating by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    val hasRoom = activity.profiles.size < Configuration.MAX_PROFILES
+    if (creating) NewProfileDialog(activity, onDismiss = { creating = false })
+    if (searching) CommunityProfilesDialog(activity, onDismiss = { searching = false })
+    if (submitting) SubmitProfileDialog(profile, onDismiss = { submitting = false }, submit = documents.submit)
     if (rename) {
         var name by remember(profile.id) { mutableStateOf(profile.name) }
         AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename profile") },
@@ -916,8 +932,12 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     @Composable fun Library(modifier: Modifier) {
         Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SectionTitle("Controller profiles")
-            val descriptions = mapOf("standard" to "Independent sticks and full controls", "racing" to "Separate steering and throttle",
-                "combined" to "Both sticks steer and control throttle", "tilt" to "Tilt steering with touch throttle")
+            val descriptions = mapOf(
+                "standard" to "Independent sticks and full controls",
+                "racing" to "Steering stick, face buttons and item hold",
+                "combined" to "One stick for steering and throttle",
+                "tilt" to "Tilt steering with accelerate and brake buttons",
+            )
             for (item in activity.profiles) {
                 val active = profile.id == item.id
                 Row(Modifier.fillMaxWidth().background(if (active) PanelAlt else Panel, Corner)
@@ -929,7 +949,8 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.name, color = TextBright, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Hint(descriptions[item.preset].orEmpty())
+                        if (item.author.isNotBlank()) Hint("by ${item.author}")
+                        else descriptions[item.id]?.let { Hint(it) }
                     }
                 }
             }
@@ -943,7 +964,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                     TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
                     TextButton(onClick = {
                         activity.addProfile(profile.copy(id = Configuration.newId(), name = profile.name.take(34) + " copy"))
-                    }) { Text("Duplicate") }
+                    }, enabled = hasRoom) { Text("Duplicate") }
                     TextButton(onClick = { rename = true }) { Text("Rename") }
                     TextButton(onClick = { reset = true }) { Text("Reset") }
                     TextButton(onClick = { delete = true }, enabled = activity.profiles.size > 1) { Text("Delete") }
@@ -953,17 +974,25 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     TextButton(onClick = documents.import) { Text("Import JSON") }
                     TextButton(onClick = { documents.export(profile) }) { Text("Export JSON") }
+                    TextButton(onClick = { submitting = true }) { Text("Submit to community") }
                     TextButton(onClick = activity::restorePresets) { Text("Restore missing presets") }
                 }
             }
         }
     }
-    if (wide) Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Library(Modifier.weight(.40f).fillMaxHeight().verticalScroll(rememberScrollState()))
-        Actions(Modifier.weight(.60f).fillMaxHeight().verticalScroll(rememberScrollState()))
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Library(Modifier.fillMaxWidth())
-        Actions(Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { creating = true }, enabled = hasRoom, shape = ActionCorner) { Text("New profile") }
+            OutlinedButton(onClick = { searching = true }, shape = ActionCorner) { Text("Search community") }
+        }
+        if (wide) Row(Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Library(Modifier.weight(.40f).fillMaxHeight().verticalScroll(rememberScrollState()))
+            Actions(Modifier.weight(.60f).fillMaxHeight().verticalScroll(rememberScrollState()))
+        } else Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Library(Modifier.fillMaxWidth())
+            Actions(Modifier.fillMaxWidth())
+        }
     }
 }

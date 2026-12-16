@@ -1,6 +1,6 @@
 # Droidoller
 
-**Droidoller turns your Android phone into a customizable multitouch gamepad with Bluetooth and full-input Wi-Fi DSU.** Steer and accelerate or brake with one analog stick, hold **A** while sliding onto **R**, or build a button sequence that holds its final input until you lift your thumb. Feel game rumble from compatible hosts and tune the touch feedback for individual buttons. Droidoller works offline, requires no account, and stores your layouts on the phone.
+**Droidoller turns your Android phone into a customizable multitouch gamepad with Bluetooth and full-input Wi-Fi DSU.** Steer and accelerate or brake with one analog stick, hold **A** while sliding onto **R**, or build a button sequence that holds its final input until you lift your thumb. Feel game rumble from compatible hosts and tune the touch feedback for individual buttons. Gameplay and layout editing work offline and store your profiles on the phone.
 
 ## Features
 
@@ -8,10 +8,10 @@
 - **Hold, swipe, or roll across buttons.** Hold the first button as you slide onto a second, roll between face buttons with one thumb, or use direct press. Other fingers keep their inputs as you move. [Button gestures](docs/controller.md#button-gestures)
 - **Tap to hold.** Latch a button such as **L** to trail an item while you steer. Tap it again or press a regular button mapped to the same input to release it. [Tap to hold](docs/controller.md#tap-to-hold)
 - **Button macros that can hold their final input.** Put up to eight outputs on a touchscreen button, with adjustable tap length. Tap to play the sequence once, or hold to keep the final output down. For example, tap **R** then hold **A** with one touch. [Button macros](docs/controller.md#button-macros)
-- **Combined analog racing.** Use diagonal movement to steer while applying proportional throttle or brake. In the preset, the upper stick accelerates upward and the lower stick accelerates downward. A deliberate movement switches control to that stick. Lift your thumb and the other stick takes over if it’s still held. [Combined joystick mode](docs/controller.md#combined-joystick-mode)
+- **Combined analog racing.** Use diagonal movement to steer while applying proportional throttle or brake. The **Combined racing** preset uses one stick. If you add a second stick to the combined group, a deliberate movement switches control and releasing it falls back to the stick you’re still holding. [Combined joystick mode](docs/controller.md#combined-joystick-mode)
 - **Independent stick tuning.** Route each touchscreen axis to any logical stick axis. Set X and Y inversion separately, and adjust gain, deadzone, response curve, radius and travel. Choose a fixed or floating center and circular or square movement. [Joystick settings and pickup](docs/controller.md#stick-pickup)
 - **A visual layout editor with a playable preview.** Drag to move controls and pinch to resize them. Snap to an adjustable grid, mirror for left-handed play, and undo or redo edits. Add, duplicate, hide or remove controls, then set their mappings, labels, colors and opacity. Test unsaved changes on the same game-sized canvas. [Layout editing](docs/controller.md#layout-editing)
-- **Four editable presets and portable profiles.** Start with **Standard gamepad**, **Conventional racing**, **Combined racing** or **Tilt steering**. Choose Nintendo, Xbox or custom labels, manage your profile library, and share layouts, mappings and macros as versioned JSON. [Controller profiles](docs/controller.md#controller-profiles)
+- **Four editable presets and portable profiles.** Start with **Mario Kart** by default, or choose **Standard gamepad**, **Combined racing** or **Tilt steering**. Start from scratch, copy a layout, or find a community profile. Share layouts, mappings and macros as versioned JSON. [Controller profiles](docs/controller.md#controller-profiles)
 - **First-play guides for custom layouts.** Add a short description to any control. New players can see which button performs each action on the actual layout, then reopen the guide from gameplay. [Control guide](docs/controller.md#first-play-control-guide)
 - **Tilt steering and native motion.** Map phone tilt to a stick axis over Bluetooth or Wi-Fi, calibrate a comfortable neutral position, and tune range, sensitivity, deadzone, smoothing and inversion. With Wi-Fi DSU, send accelerometer and gyroscope data to compatible emulators alongside tilt steering. [Motion and tilt calibration](docs/controller.md#motion-and-tilt-calibration)
 - **Game rumble and distinct touch haptics.** Compatible Bluetooth hosts and clients using the optional DSU rumble extension can drive the phone’s vibration motor. Choose **Immersive** or **Direct** rumble playback and try different click patterns for individual buttons. Game rumble starts at **100%** and touch haptics at **50%**, with separate controls. [Game rumble](docs/controller.md#game-rumble) · [Touch haptics](docs/controller.md#volume-buttons-and-touch-haptics)
@@ -61,7 +61,7 @@ Use this when your emulator accepts full DSU controller input, as in Cemu, Dolph
 
 ![Droidoller’s Play screen with connection controls and an interactive profile preview](docs/screenshots/play.png)
 
-Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize it and assign volume keys. Use **Settings → Controller** to adjust game rumble and touch haptics.
+Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize buttons and volume keys, or use the editor’s **Settings → Motion** tab to configure tilt. Use **Settings → Controller** to adjust game rumble and touch haptics.
 
 - [Profiles, button gestures, macros, combined racing sticks and tilt calibration](docs/controller.md)
 - [Other connection methods, including the Wi-Fi virtual gamepad bridge and SDL mapping](docs/macos.md#other-macos-methods)

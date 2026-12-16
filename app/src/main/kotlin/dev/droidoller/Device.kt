@@ -33,7 +33,7 @@ class Storage(context: Context) {
         runCatching { Configuration.loadProfiles(it) }.getOrNull()
     } ?: Presets.profiles
 
-    fun selected(): String = prefs.getString("selected", "standard") ?: "standard"
+    fun selected(): String = prefs.getString("selected", null) ?: Presets.default.id
     fun settings(): Settings = Configuration.decodeSettings(prefs.getString("settings", "{}") ?: "{}")
 
     internal fun hasSeenGuide(id: String): Boolean = prefs.getBoolean("guide.$id", false)

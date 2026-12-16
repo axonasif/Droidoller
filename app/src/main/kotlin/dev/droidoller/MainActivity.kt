@@ -82,8 +82,7 @@ class MainActivity : ComponentActivity() {
         private set
     var editorReturnScreen = Screen.HOME
         private set
-    var calibrationOpen by mutableStateOf(false)
-        private set
+    private var calibrationProfile: Profile? = null
     internal var guideOpen by mutableStateOf(false)
         private set
     internal val inputHandoff = InputHandoff(SystemClock::uptimeMillis)
@@ -362,7 +361,7 @@ class MainActivity : ComponentActivity() {
         closeBluetoothPicker()
         if (target == Screen.EDITOR) editorReturnScreen = screen
         clearGameInput()
-        calibrationOpen = false
+        calibrationProfile = null
         screen = target
         guideOpen = target == Screen.GAME && shouldShowGuide()
         updateBluetoothInput()
@@ -785,8 +784,8 @@ class MainActivity : ComponentActivity() {
         updateMotion()
     }
 
-    fun calibrating(open: Boolean) {
-        calibrationOpen = open
+    fun calibrating(draft: Profile?) {
+        calibrationProfile = draft
         updateMotion()
     }
 
@@ -871,13 +870,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateMotion() {
+        val draft = calibrationProfile
+        if (draft != null && screen == Screen.EDITOR) {
+            // The editor dialog owns window focus during calibration.
+            motion.configure(draft, resumed, calibrationPreview = true)
+            return
+        }
         val current = profile
         val motionProfile = if (bluetoothMode && current.motion.mode.native && screen != Screen.DIAGNOSTICS) {
             val mode = if (current.motion.mode.tilt) MotionMode.TILT else MotionMode.DISABLED
             current.copy(motion = current.motion.copy(mode = mode))
         } else current
         motion.configure(motionProfile, resumed && hasWindowFocus() &&
-            (screen == Screen.GAME && gameTransportReady || screen == Screen.DIAGNOSTICS || calibrationOpen), calibrationOpen)
+            (screen == Screen.GAME && gameTransportReady || screen == Screen.DIAGNOSTICS))
     }
 
     private fun updateWindow() {

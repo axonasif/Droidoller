@@ -5,6 +5,53 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConfigurationTest {
+    @Test fun installsOnlyTheFourSuppliedPresetsAndDefaultsToMarioKart() {
+        assertEquals(listOf("Mario Kart", "Standard gamepad", "Combined racing", "Tilt steering"), Presets.profiles.map { it.name })
+        assertEquals("Mario Kart", Presets.default.name)
+        assertEquals(listOf(11, 17, 5, 6), Presets.profiles.map { it.controls.size })
+        val mario = Presets.default
+        assertEquals(Button.L, mario.controls.single { it.tapToHold }.button)
+        assertEquals(Button.L, mario.controls.single { VolumeKey.UP in it.volumeKeys }.button)
+        assertTrue(mario.controls.any { it.description.startsWith("Accelerate") })
+        assertEquals(MotionMode.TILT, Presets.baseline("tilt").motion.mode)
+        assertTrue(Presets.baseline("tilt").controls.none { it.kind == ControlKind.STICK })
+        assertEquals(mario, Configuration.reset(mario.copy(controls = emptyList())))
+    }
+
+    @Test fun replacesUntouchedOldPresetsAndKeepsModifiedOrCopiedProfiles() {
+        val current = Presets.baseline("combined")
+        val upper = current.controls.single { it.kind == ControlKind.STICK }.copy(x = .80f, y = .28f, size = .159f)
+        val lower = Control("lower", ControlKind.STICK, .80f, .76f, .159f, "↓ THROTTLE",
+            stick = StickConfig(Axis.NONE, Axis.RY, invertY = true, combined = true), color = 0xff27243a.toInt())
+        val controls = current.controls.filterNot { it.kind == ControlKind.STICK } + upper + lower
+        val oldCombined = current.copy(controls = controls)
+        val oldRacing = oldCombined.copy(id = "racing", preset = "racing", name = "Conventional racing",
+            combined = false, controls = controls.map { if (it.id == "upper") it.copy(label = "STEER") else it })
+        val oldTilt = oldRacing.copy(id = "tilt", preset = "tilt", name = "Tilt steering",
+            motion = MotionConfig(mode = MotionMode.TILT),
+            controls = oldRacing.controls.map { if (it.id == "upper") it.copy(hidden = true) else it })
+        val edited = oldRacing.copy(controls = oldRacing.controls.dropLast(1))
+        val copied = oldCombined.copy(id = "my-copy")
+
+        assertEquals(listOf(current, Presets.default, Presets.baseline("tilt"), copied), Configuration.loadProfiles(
+            Configuration.saveProfiles(listOf(oldCombined, oldRacing, oldTilt, copied))))
+        assertEquals(listOf(edited), Configuration.loadProfiles(Configuration.saveProfiles(listOf(edited))))
+    }
+
+    @Test fun blankAndDerivedProfilesKeepIndependentIdentityAndOptionalAuthor() {
+        val blank = Configuration.createProfile("My layout")
+        val draft = blank.copy(author = "pad-user", motion = MotionConfig(mode = MotionMode.TILT))
+        val copy = Configuration.createProfile("My race", Presets.default.copy(author = "another-user"))
+        assertTrue(blank.controls.isEmpty())
+        assertTrue(blank.swipeButtons)
+        assertNotEquals(Presets.default.id, copy.id)
+        assertEquals(Presets.default.controls, copy.controls)
+        assertEquals("", copy.author)
+        assertEquals(draft, Configuration.import(Configuration.export(draft)).copy(id = draft.id))
+        assertEquals(draft, Configuration.loadProfiles(Configuration.saveProfiles(listOf(draft))).single())
+        assertEquals(blank.copy(author = draft.author), Configuration.reset(draft))
+    }
+
     @Test fun guideDescriptionsAndOptionalFeedbackSettingsRoundTrip() {
         val preset = Presets.profiles.first()
         val profile = preset.copy(showGuideOnFirstPlay = false, controls = preset.controls.map { control ->
@@ -63,7 +110,11 @@ class ConfigurationTest {
     }
 
     @Test fun migratesSchemaOneAndPreservesLegacyAxisInversion() {
-        val source = JSONObject(Configuration.export(Presets.baseline("combined"))).put("schema", 1)
+        val combined = Presets.baseline("combined")
+        val lower = combined.controls.single { it.kind == ControlKind.STICK }.let {
+            it.copy(id = "lower", stick = it.stick.copy(invertY = true))
+        }
+        val source = JSONObject(Configuration.export(combined.copy(controls = combined.controls + lower))).put("schema", 1)
         source.remove("motion")
         source.remove("combinedX")
         source.remove("combinedY")

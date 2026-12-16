@@ -88,55 +88,21 @@ data class Profile(
     val swipeButtons: Boolean = false,
     val rollButtons: Boolean = false,
     val showGuideOnFirstPlay: Boolean = true,
+    val author: String = "",
 )
 
 object Presets {
-    private const val ICE = 0xff132d36.toInt()
-    private const val LILAC = 0xff27243a.toInt()
-
-    val profiles = listOf(standard(), racing("racing", "Conventional racing"),
-        racing("combined", "Combined racing"), racing("tilt", "Tilt steering"))
-    fun baseline(id: String) = profiles.firstOrNull { it.id == id } ?: profiles.first()
-
-    private fun button(id: String, x: Float, y: Float, button: Button, label: String = "",
-        size: Float = .092f, color: Int = 0xff19212a.toInt()) =
-        Control(id, ControlKind.BUTTON, x, y, size, label, button, color = color)
-
-    private fun standard() = Profile("standard", "Standard gamepad", listOf(
-        button("zl", .10f, .15f, Button.ZL), button("l", .23f, .15f, Button.L),
-        button("r", .77f, .15f, Button.R), button("zr", .90f, .15f, Button.ZR),
-        button("minus", .42f, .19f, Button.MINUS, size = .07f),
-        button("plus", .58f, .19f, Button.PLUS, size = .07f),
-        Control("left-stick", ControlKind.STICK, .15f, .45f, .142f, "LEFT STICK", color = ICE),
-        Control("dpad", ControlKind.DPAD, .27f, .76f, .127f),
-        Control("right-stick", ControlKind.STICK, .73f, .76f, .142f, "RIGHT STICK",
-            stick = StickConfig(Axis.RX, Axis.RY), color = LILAC),
-        button("north", .85f, .29f, Button.NORTH, color = LILAC),
-        button("west", .788f, .45f, Button.WEST),
-        button("east", .912f, .45f, Button.EAST, color = ICE),
-        button("south", .85f, .61f, Button.SOUTH),
-        button("l3", .36f, .46f, Button.L3, size = .067f),
-        button("r3", .64f, .46f, Button.R3, size = .067f),
-        button("capture", .43f, .79f, Button.CAPTURE, size = .07f),
-        button("home", .57f, .79f, Button.HOME, size = .07f),
-    ), swipeButtons = true)
-
-    private fun racing(id: String, name: String): Profile {
-        val combined = id == "combined"
-        val tilt = id == "tilt"
-        val controls = listOf(
-            button("drift", .17f, .35f, Button.ZR, "DRIFT", .146f, ICE),
-            button("item", .17f, .73f, Button.ZL, "ITEM", .146f, LILAC),
-            button("rear", .40f, .57f, Button.NORTH, "REAR", .106f),
-            button("pause", .52f, .25f, Button.PLUS, "PAUSE", .086f),
-            Control("upper", ControlKind.STICK, .80f, .28f, .159f,
-                if (combined) "↑ THROTTLE" else "STEER",
-                stick = StickConfig(Axis.LX, Axis.NONE, combined = true), color = ICE, hidden = tilt),
-            Control("lower", ControlKind.STICK, .80f, .76f, .159f, "↓ THROTTLE",
-                stick = StickConfig(Axis.NONE, Axis.RY, invertY = true, combined = true), color = LILAC),
-        )
-        return Profile(id, name, controls, id, combined = combined,
-            motion = MotionConfig(mode = if (tilt) MotionMode.TILT else MotionMode.DISABLED),
-            swipeButtons = true)
+    internal val blank = Profile("scratch", "Blank profile", emptyList(), preset = "scratch", swipeButtons = true)
+    val profiles: List<Profile> by lazy {
+        listOf("racing", "standard", "combined", "tilt").map { id ->
+            val path = "/droidoller/presets/$id.json"
+            val json = checkNotNull(Presets::class.java.getResourceAsStream(path)) { "Missing preset $path" }
+                .bufferedReader().use { it.readText() }
+            Configuration.decodeProfile(json)
+        }
     }
+    val default get() = profiles.first()
+
+    fun baseline(id: String) =
+        if (id == blank.id) blank else profiles.firstOrNull { it.id == id } ?: profiles.first { it.id == "standard" }
 }
