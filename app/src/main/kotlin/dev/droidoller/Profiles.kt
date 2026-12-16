@@ -1,9 +1,9 @@
 package dev.droidoller
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,17 +19,24 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Presets
@@ -106,9 +113,25 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     }
     @Composable fun Actions(modifier: Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelGroup(profile.name) {
+            PanelGroup(header = {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth < 295.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ProfileIdentity(profile, MaterialTheme.typography.titleMedium, Modifier.weight(1f))
+                        FilledTonalButton(
+                            onClick = { submitting = true },
+                            modifier = if (compact) Modifier.semantics { contentDescription = "Submit to community" } else Modifier,
+                            shape = ActionCorner,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(if (compact) "Submit" else "Submit to community",
+                                style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+            }) {
                 profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
-                if (profile.author.isNotBlank()) Hint("by ${profile.author}")
                 ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
@@ -268,17 +291,40 @@ private fun Modifier.profileRow(active: Boolean) = fillMaxWidth()
 
 @Composable
 private fun LocalProfileRow(item: Profile, active: Boolean, onClick: () -> Unit) {
-    val description = item.displayDescription().ifBlank { item.author.takeIf { it.isNotBlank() }?.let { "by $it" } }
+    val description = item.displayDescription()
     Row(Modifier.profileRow(active).selectable(active, role = Role.RadioButton, onClick = onClick)
         .heightIn(min = 50.dp).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected = active, onClick = null)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.name, color = TextBright, style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (description != null) Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall,
+            ProfileIdentity(item, MaterialTheme.typography.bodyMedium)
+            if (description.isNotBlank()) Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ProfileIdentity(profile: Profile, titleStyle: TextStyle, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val maxAuthorWidth = maxWidth * .5f
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(profile.name, Modifier.weight(1f, fill = false), color = TextBright, style = titleStyle,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (profile.author.isNotBlank()) {
+                Surface(Modifier.widthIn(max = maxAuthorWidth), color = PanelAlt, contentColor = TextMuted,
+                    shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Line)) {
+                    Text(
+                        buildAnnotatedString {
+                            append("by ")
+                            withStyle(SpanStyle(color = Accent, fontWeight = FontWeight.Medium)) { append(profile.author) }
+                        },
+                        Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -292,11 +338,13 @@ private fun CommunityProfilePreview(entry: CommunityEntry, canImport: Boolean, o
         result = loadCommunityProfile(entry)
     }
     val profile = result?.getOrNull()
-    PanelGroup(profile?.name ?: entry.title) {
+    PanelGroup(header = {
+        if (profile == null) SectionTitle(entry.title)
+        else ProfileIdentity(profile, MaterialTheme.typography.titleMedium)
+    }) {
         when {
             profile != null -> {
                 profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
-                if (profile.author.isNotBlank()) Hint("by ${profile.author}")
                 ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
                 Button(onClick = { onImport(profile) }, enabled = canImport, shape = ActionCorner) { Text("Import profile") }
             }

@@ -838,9 +838,14 @@ internal fun Hint(text: String) {
 
 @Composable
 internal fun PanelGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    PanelGroup(header = { SectionTitle(title) }, content = content)
+}
+
+@Composable
+internal fun PanelGroup(header: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     NexusPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionTitle(title)
+            header()
             content()
         }
     }
