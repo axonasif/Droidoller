@@ -56,6 +56,10 @@ class Storage(context: Context) {
         get() = prefs.getBoolean("restoreBluetoothScanning", false)
         set(value) = prefs.edit { putBoolean("restoreBluetoothScanning", value) }
 
+    internal var communityForkConfirmed: Boolean
+        get() = prefs.getBoolean("communityForkConfirmed", false)
+        set(value) = prefs.edit { putBoolean("communityForkConfirmed", value) }
+
     fun saveProfiles(profiles: List<Profile>, selected: String) {
         prefs.edit {
             putString("profiles", Configuration.saveProfiles(profiles))

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Presets
@@ -51,7 +52,9 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var community by remember { mutableStateOf<Result<List<CommunityEntry>>?>(null) }
-    var communitySelection by remember { mutableStateOf<CommunityEntry?>(null) }
+    val communityMetadata = remember { mutableStateMapOf<String, CommunityEntry>() }
+    var communitySelection by remember { mutableStateOf<String?>(null) }
+    var loadingDescriptions by remember { mutableStateOf(false) }
     var catalogRequest by remember { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
     val closeSearch = {
@@ -62,7 +65,13 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     BackHandler(searching, onBack = closeSearch)
     LaunchedEffect(catalogRequest) {
         community = null
-        community = loadCommunityEntries()
+        communityMetadata.clear()
+        val catalog = loadCommunityEntries()
+        val entries = catalog.getOrNull().orEmpty()
+        loadingDescriptions = entries.isNotEmpty()
+        community = catalog
+        loadCommunityDescriptions(entries) { communityMetadata[it.filename] = it }
+        loadingDescriptions = false
     }
     var submitting by rememberSaveable { mutableStateOf(false) }
     val hasRoom = activity.profiles.size < Configuration.MAX_PROFILES
@@ -107,7 +116,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                 }) { Text(if (delete) "Delete" else "Reset") }
             }, dismissButton = { TextButton(onClick = { delete = false; reset = false }) { Text("Cancel") } })
     }
-    @Composable fun Actions(modifier: Modifier) {
+    @Composable fun Actions(modifier: Modifier, previewHeight: Dp) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PanelGroup(header = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -126,15 +135,15 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                 }
             }) {
                 profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
-                ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
-                    TextButton(onClick = {
+                ProfileLayoutPreview(profile, previewHeight)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ProfileAction("Edit layout") { activity.show(Screen.EDITOR) }
+                    ProfileAction("Duplicate", enabled = hasRoom) {
                         activity.addProfile(profile.copy(id = Configuration.newId(), name = profile.name.take(34) + " copy"))
-                    }, enabled = hasRoom) { Text("Duplicate") }
-                    TextButton(onClick = { rename = true }) { Text("Rename") }
-                    TextButton(onClick = { reset = true }) { Text("Reset") }
-                    TextButton(onClick = { delete = true }, enabled = activity.profiles.size > 1) { Text("Delete") }
+                    }
+                    ProfileAction("Rename") { rename = true }
+                    ProfileAction("Reset") { reset = true }
+                    ProfileAction("Delete", enabled = activity.profiles.size > 1) { delete = true }
                 }
             }
             PanelGroup("Profile files") {
@@ -155,18 +164,20 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
         val byId = localProfiles.associateBy { it.id }
         stockOrder.mapNotNull(byId::get) to localProfiles.filterNot { it.id in stockIds }
     }
-    val stockResults = stock.filter { it.matches(filter) }
-    val personalResults = personal.filter { it.matches(filter) }
-    val entries = community?.getOrNull().orEmpty()
-    val communityResults = entries.filter { it.title.contains(filter, ignoreCase = true) }
-    val preview = communitySelection?.takeIf { it in communityResults }
+    val stockResults = stock.rankedProfileMatches { it.matchRank(filter) }
+    val personalResults = personal.rankedProfileMatches { it.matchRank(filter) }
+    val entries = community?.getOrNull().orEmpty().map { communityMetadata[it.filename] ?: it }
+    val communityResults = entries.rankedProfileMatches {
+        profileMatchRank(filter, it.title, it.description, it.author)
+    }
+    val preview = communityResults.firstOrNull { it.filename == communitySelection }
     val importCommunity: (Profile) -> Unit = {
         activity.addProfile(it)
         communitySelection = null
         closeSearch()
     }
 
-    @Composable fun Library(modifier: Modifier) {
+    @Composable fun Library(modifier: Modifier, narrowPreviewHeight: Dp = 170.dp) {
         val searchFocus = remember { FocusRequester() }
         Column(modifier) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -211,8 +222,8 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                         activity.choose(item.id)
                     }
                 }
-                if (!wide && preview == null && (filter.isBlank() || profile.matches(filter))) {
-                    item("local-actions") { Actions(Modifier.fillMaxWidth().padding(top = 4.dp)) }
+                if (!wide && preview == null && profile.matchRank(filter) != null) {
+                    item("local-actions") { Actions(Modifier.fillMaxWidth().padding(top = 4.dp), narrowPreviewHeight) }
                 }
                 item("community-heading") { LibraryHeading("Community") }
                 when {
@@ -226,20 +237,28 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                             }
                         }
                     }
+                    communityResults.isEmpty() && filter.isNotBlank() && loadingDescriptions ->
+                        item("community-searching") { Hint("Checking community descriptions…") }
                     communityResults.isEmpty() -> item("community-empty") {
                         Hint(if (entries.isEmpty()) "No community profiles yet." else "No matching community profiles.")
                     }
                     else -> items(communityResults, key = { "community:${it.filename}" }) { entry ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val selected = entry == preview
+                            val selected = entry.filename == preview?.filename
                             Row(Modifier.profileRow(selected).clickable(role = Role.Button) {
                                 focusManager.clearFocus()
-                                communitySelection = if (selected) null else entry
-                            }.semantics { this.selected = selected }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                communitySelection = if (selected) null else entry.filename
+                            }.semantics { this.selected = selected }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.title, color = TextBright, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Column {
+                                    Text(entry.title, color = TextBright, style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    ProfileDescription(entry.description, maxLines = 2)
+                                }
                             }
-                            if (selected && !wide) CommunityProfilePreview(entry, hasRoom, importCommunity)
+                            if (selected && !wide) {
+                                CommunityProfilePreview(entry, hasRoom, narrowPreviewHeight, importCommunity)
+                            }
                         }
                     }
                 }
@@ -251,18 +270,31 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Library(Modifier.weight(.40f).fillMaxHeight())
-            val details = Modifier.weight(.60f).fillMaxHeight().verticalScroll(rememberScrollState())
-            if (preview == null) Actions(details)
-            else Column(details) { CommunityProfilePreview(preview, hasRoom, importCommunity) }
+            BoxWithConstraints(Modifier.weight(.60f).fillMaxHeight()) {
+                val height = minOf(maxHeight * .64f, maxWidth * .56f).coerceAtLeast(162.dp)
+                val details = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                if (preview == null) Actions(details, height)
+                else Column(details) { CommunityProfilePreview(preview, hasRoom, height, importCommunity) }
+            }
         }
     } else {
-        Library(Modifier.fillMaxSize().padding(horizontal = 14.dp))
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            Library(Modifier.fillMaxSize(), (maxWidth * .52f).coerceIn(162.dp, 260.dp))
+        }
     }
 }
 
-private fun Profile.matches(query: String) =
-    name.contains(query, ignoreCase = true) || author.contains(query, ignoreCase = true) ||
-        displayDescription().contains(query, ignoreCase = true)
+private fun Profile.matchRank(query: String) = profileMatchRank(query, name, displayDescription(), author)
+
+internal fun profileMatchRank(query: String, name: String, description: String, author: String): Int? = when {
+    name.contains(query, ignoreCase = true) -> 0
+    description.contains(query, ignoreCase = true) -> 1
+    author.contains(query, ignoreCase = true) -> 2
+    else -> null
+}
+
+internal fun <T> List<T>.rankedProfileMatches(rank: (T) -> Int?): List<T> =
+    mapNotNull { item -> rank(item)?.let { it to item } }.sortedBy { it.first }.map { it.second }
 
 private fun Profile.displayDescription(): String = description ?: when (id) {
     "standard" -> "Independent sticks and full controls"
@@ -285,7 +317,6 @@ private fun Modifier.profileRow(active: Boolean) = fillMaxWidth()
 
 @Composable
 private fun LocalProfileRow(item: Profile, active: Boolean, onClick: () -> Unit) {
-    val description = item.displayDescription()
     Row(Modifier.profileRow(active).selectable(active, role = Role.RadioButton, onClick = onClick)
         .heightIn(min = 50.dp).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -293,8 +324,7 @@ private fun LocalProfileRow(item: Profile, active: Boolean, onClick: () -> Unit)
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             ProfileIdentity(item, MaterialTheme.typography.bodyMedium)
-            if (description.isNotBlank()) Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ProfileDescription(item.displayDescription(), maxLines = 1)
         }
     }
 }
@@ -324,10 +354,33 @@ private fun ProfileIdentity(profile: Profile, titleStyle: TextStyle, modifier: M
 }
 
 @Composable
-private fun CommunityProfilePreview(entry: CommunityEntry, canImport: Boolean, onImport: (Profile) -> Unit) {
-    var retry by remember(entry) { mutableIntStateOf(0) }
-    var result by remember(entry) { mutableStateOf<Result<Profile>?>(null) }
-    LaunchedEffect(entry, retry) {
+private fun ProfileDescription(description: String, maxLines: Int) {
+    if (description.isNotBlank()) {
+        Text(description, color = TextMuted, style = MaterialTheme.typography.bodySmall,
+            maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ProfileAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+        TextButton(onClick = onClick, enabled = enabled, shape = ActionCorner,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun ProfileLayoutPreview(profile: Profile, height: Dp) {
+    ControllerSurface(profile, Modifier.fillMaxWidth().height(height).background(Ink, RoundedCornerShape(8.dp)))
+}
+
+@Composable
+private fun CommunityProfilePreview(entry: CommunityEntry, canImport: Boolean, height: Dp, onImport: (Profile) -> Unit) {
+    var retry by remember(entry.filename) { mutableIntStateOf(0) }
+    var result by remember(entry.filename) { mutableStateOf<Result<Profile>?>(null) }
+    LaunchedEffect(entry.filename, retry) {
         result = null
         result = loadCommunityProfile(entry)
     }
@@ -339,7 +392,7 @@ private fun CommunityProfilePreview(entry: CommunityEntry, canImport: Boolean, o
         when {
             profile != null -> {
                 profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
-                ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
+                ProfileLayoutPreview(profile, height)
                 Button(onClick = { onImport(profile) }, enabled = canImport, shape = ActionCorner) { Text("Import profile") }
             }
             result == null -> Hint("Loading layout…")

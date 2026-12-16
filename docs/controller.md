@@ -15,9 +15,9 @@ Tap **+** next to **Controller profiles** to start from scratch or copy an exist
 
 ### Community profiles
 
-**Profiles** shows built-in layouts first, followed by **Your profiles** and **Community**. Community layouts load from GitHub. Tap the magnifying glass to filter the list as you type. Tap a community result to preview it, then choose **Import profile** to save an editable copy under **Your profiles**. You can also download a JSON file from GitHub and use **Import JSON**. [Community profiles on GitHub](../community-profiles/)
+**Profiles** shows built-in layouts first, followed by **Your profiles** and **Community**. Personal and community profiles show their descriptions in the list when available. Tap the magnifying glass to search. Within each section, name matches appear before description and author matches. Community descriptions load from GitHub in the background while this tab is open. Tap a community result to preview it, then choose **Import profile** to save an editable copy under **Your profiles**. You can also download a JSON file from GitHub and use **Import JSON**. [Community profiles on GitHub](../community-profiles/)
 
-To share a profile, tap **Submit** in its header. Add an optional author name and tap **Copy JSON & open GitHub**. Paste the JSON into GitHub’s editor, then follow **Commit changes… → Propose changes → Create pull request**. The author appears next to the profile name after import. [First-time setup and contribution steps](../community-profiles/#share-a-profile)
+To share a profile, tap **Submit** in its header. On the first submission, the app guides you through creating and confirming your GitHub fork. Then add an optional author name and tap **Copy JSON & open GitHub**. Paste the JSON into GitHub’s editor, then follow **Commit changes… → Propose changes → Create pull request**. The author appears next to the profile name after import. [First-time setup and contribution steps](../community-profiles/#share-a-profile)
 
 ### Button mappings
 

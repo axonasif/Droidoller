@@ -4,8 +4,8 @@ Browse and import these layouts from **Profiles → Community** in Droidoller.
 
 ## Share a profile
 
-1. Sign in to GitHub on your phone. If this is your first submission, fork Droidoller once. [Fork Droidoller](https://github.com/github-activity/Droidoller/fork)
-2. Open your layout in **Profiles** and tap **Submit** in the profile header. Add an author name if you’d like, then tap **Copy JSON & open GitHub**.
+1. Open your layout in **Profiles** and tap **Submit** in the profile header. On your first submission, tap **Fork Droidoller**, sign in to GitHub, and tap **Create fork**. Return to Droidoller and tap **My fork is ready**. If you already have a fork, tap **I already have a fork**. Droidoller remembers this on your phone. [Fork Droidoller](https://github.com/github-activity/Droidoller/fork)
+2. Add an author name if you’d like, then tap **Copy JSON & open GitHub**. Use the same GitHub account that owns the fork.
 3. Paste the copied JSON into the file editor beneath the prefilled filename. If that filename is already in use, choose a different name ending in `.json`. Tap **Commit changes…**.
 4. In GitHub’s pop-up, tap **Propose changes**. On the next page, tap **Create pull request**, add a short note about the layout, and submit it.
 
