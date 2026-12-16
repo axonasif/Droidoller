@@ -22,11 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -48,8 +46,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     var delete by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     val profile = activity.profile
-    var submissionSaved by rememberSaveable { mutableStateOf(false) }
-    val documents = rememberProfileDocuments(activity, onSubmissionSaved = { submissionSaved = true })
+    val documents = rememberProfileDocuments(activity)
     var creating by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -67,11 +64,10 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
         community = null
         community = loadCommunityEntries()
     }
-    var submitting by remember { mutableStateOf(false) }
+    var submitting by rememberSaveable { mutableStateOf(false) }
     val hasRoom = activity.profiles.size < Configuration.MAX_PROFILES
     if (creating) NewProfileDialog(activity, onDismiss = { creating = false })
-    if (submitting) SubmitProfileDialog(profile, onDismiss = { submitting = false }, submit = documents.submit)
-    if (submissionSaved) CommunitySubmissionLinks(activity, onDismiss = { submissionSaved = false })
+    if (submitting) SubmitProfileDialog(activity, profile, onDismiss = { submitting = false })
     if (rename) {
         var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }
         var description by rememberSaveable(profile.id) { mutableStateOf(profile.displayDescription()) }
@@ -114,20 +110,18 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     @Composable fun Actions(modifier: Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PanelGroup(header = {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth < 295.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProfileIdentity(profile, MaterialTheme.typography.titleMedium, Modifier.weight(1f))
-                        FilledTonalButton(
-                            onClick = { submitting = true },
-                            modifier = if (compact) Modifier.semantics { contentDescription = "Submit to community" } else Modifier,
-                            shape = ActionCorner,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-                        ) {
-                            Text(if (compact) "Submit" else "Submit to community",
-                                style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileIdentity(profile, MaterialTheme.typography.titleMedium, Modifier.weight(1f))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Submit to community") { submitting = true }
+                            .heightIn(min = 32.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_upload), null, Modifier.size(15.dp), tint = Accent)
+                        Text("Submit", color = Accent, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
             }) {

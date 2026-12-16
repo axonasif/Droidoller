@@ -17,7 +17,7 @@ Tap **+** next to **Controller profiles** to start from scratch or copy an exist
 
 **Profiles** shows built-in layouts first, followed by **Your profiles** and **Community**. Community layouts load from GitHub. Tap the magnifying glass to filter the list as you type. Tap a community result to preview it, then choose **Import profile** to save an editable copy under **Your profiles**. You can also download a JSON file from GitHub and use **Import JSON**. [Community profiles on GitHub](../community-profiles/)
 
-To share a profile, choose **Submit to community**, optionally enter an author name, and save the JSON. The app links to the GitHub fork page. Enter the username or organization that owns your fork to get direct links for uploading to **community-profiles** and opening a pull request. The optional `author` field appears in the layout preview and in the profile library after import. [Contribution steps](../community-profiles/#droidoller-community-profiles)
+To share a profile, tap **Submit** in its header. Add an optional author name and tap **Copy JSON & open GitHub**. Paste the JSON into GitHub’s editor, then follow **Commit changes… → Propose changes → Create pull request**. The author appears next to the profile name after import. [First-time setup and contribution steps](../community-profiles/#share-a-profile)
 
 ### Button mappings
 

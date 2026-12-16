@@ -277,9 +277,7 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
             }
             val starting = activity.bluetoothStartPending
             val fixBluetooth = activity.bluetoothMode && !starting && activity.bluetoothStatus.canRecoverRegistration
-            Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-            Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ActiveProfileLink(activity.profile.name) { activity.show(Screen.PROFILES) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 val waiting = starting || activity.bluetoothPlayWaiting
                 Button(
@@ -306,18 +304,31 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
                     })
                 }
                 if (activity.bluetoothMode) ManageBluetoothButton(activity)
-                OutlinedButton(
-                    onClick = { activity.show(Screen.PROFILES) },
-                    shape = ActionCorner,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    border = BorderStroke(1.dp, Outline),
-                ) { Text("Change profile") }
             }
             if (fixBluetooth) {
                 Text(HidStartupFailure.REGISTRATION_TIMEOUT.message, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             } else if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus, starting)
         }
+    }
+}
+
+@Composable
+private fun ActiveProfileLink(name: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(ActionCorner)
+            .background(PanelAlt).border(1.dp, Line, ActionCorner)
+            .clickable(role = Role.Button, onClickLabel = "Open Profiles", onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 11.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+            Text(name, color = TextBright, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(painterResource(R.drawable.ic_chevron_end), null, Modifier.size(19.dp), tint = Accent)
     }
 }
 

@@ -2,9 +2,13 @@
 
 Browse and import these layouts from **Profiles → Community** in Droidoller.
 
-1. In Droidoller, choose **Submit to community** on your profile. Enter an optional author name and save the JSON with a filename that describes your layout.
-2. Create or reuse a fork named **Droidoller**. [Fork Droidoller](https://github.com/github-activity/Droidoller/fork)
-3. Enter the GitHub username or organization that owns the fork in Droidoller and tap **Upload JSON**. Upload the saved file to **community-profiles** and commit it to `main` in your fork. In a browser, you can also open that folder in your fork and choose **Add file → Upload files**.
-4. Tap **Open pull request** in Droidoller. Submit the pull request from your fork's `main` branch to `github-activity/Droidoller` on `main`. Once the file is merged, it appears in Droidoller's community search. [GitHub guide to opening a pull request from a fork](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork)
+## Share a profile
+
+1. Sign in to GitHub on your phone. If this is your first submission, fork Droidoller once. [Fork Droidoller](https://github.com/github-activity/Droidoller/fork)
+2. Open your layout in **Profiles** and tap **Submit** in the profile header. Add an author name if you’d like, then tap **Copy JSON & open GitHub**.
+3. Paste the copied JSON into the file editor beneath the prefilled filename. If that filename is already in use, choose a different name ending in `.json`. Tap **Commit changes…**.
+4. In GitHub’s pop-up, tap **Propose changes**. On the next page, tap **Create pull request**, add a short note about the layout, and submit it.
+
+Once merged, the layout appears under **Community** in Droidoller. If you’re working on another device, use **Profiles → Profile files → Export JSON** and open the exported file there to copy its contents. [Open the GitHub file editor](https://github.com/github-activity/Droidoller/new/main/community-profiles)
 
 The `author` field can be a GitHub username or a display name. Profile files contain layout and input settings. By submitting a file, you agree to share it under the repository's [MIT license](../LICENSE).

@@ -5,19 +5,18 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Profile
@@ -32,21 +31,10 @@ private const val REPOSITORY = "github-activity/$PROJECT_NAME"
 internal const val PROJECT_GITHUB = "https://github.com/$REPOSITORY"
 private const val FOLDER = "community-profiles"
 internal const val COMMUNITY_BROWSE = "$PROJECT_GITHUB/tree/main/$FOLDER"
-internal const val COMMUNITY_FORK = "$PROJECT_GITHUB/fork"
+private const val COMMUNITY_FORK = "$PROJECT_GITHUB/fork"
 
-internal class CommunityForkLinks private constructor(owner: String) {
-    val upload = "https://github.com/$owner/$PROJECT_NAME/upload/main/$FOLDER"
-    val pullRequest = "$PROJECT_GITHUB/compare/main...$owner:main?expand=1"
-
-    companion object {
-        private val githubOwner = Regex("[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*")
-
-        fun fromOwner(value: String): CommunityForkLinks? {
-            val owner = value.trim().removePrefix("@")
-            return if (owner.length <= 39 && githubOwner.matches(owner)) CommunityForkLinks(owner) else null
-        }
-    }
-}
+internal fun communityEditorUrl(profileName: String) =
+    "$PROJECT_GITHUB/new/main/$FOLDER?filename=${profileFilename(profileName)}"
 
 internal fun openGitHubPage(activity: MainActivity, page: String) {
     try {
@@ -84,59 +72,41 @@ internal fun NewProfileDialog(activity: MainActivity, onDismiss: () -> Unit) {
 }
 
 @Composable
-internal fun SubmitProfileDialog(profile: Profile, onDismiss: () -> Unit, submit: (Profile) -> Unit) {
-    var author by remember(profile.id) { mutableStateOf(profile.author) }
+internal fun SubmitProfileDialog(activity: MainActivity, profile: Profile, onDismiss: () -> Unit) {
+    var author by rememberSaveable(profile.id) { mutableStateOf(profile.author) }
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Submit to community") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Hint("Save the profile JSON to share it through a GitHub fork.")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Hint("Sign in to GitHub in your browser. If this is your first submission, fork Droidoller once.")
+                TextButton(onClick = { openGitHubPage(activity, COMMUNITY_FORK) }) { Text("Fork Droidoller") }
                 OutlinedTextField(author, { author = it.take(Configuration.MAX_AUTHOR) }, Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("GitHub username or author name (optional)") })
+                    singleLine = true, label = { Text("Author name (optional)") })
+                SubmissionStep("1", "Copy JSON & open GitHub. The filename is filled in for you.")
+                SubmissionStep("2", "Paste into the file editor, then tap Commit changes…")
+                SubmissionStep("3", "Tap Propose changes in the pop-up, then Create pull request.")
+                Hint("Your profile appears under Community after the pull request is merged.")
             }
         },
         confirmButton = {
             Button(onClick = {
-                onDismiss()
-                submit(profile.copy(author = author.trim()))
-            }, enabled = author.none { it.isISOControl() }, shape = ActionCorner) { Text("Save JSON") }
+                val submission = profile.copy(author = author.trim())
+                activity.copy(Configuration.export(submission), "Profile JSON")
+                if (submission.author != profile.author) activity.updateProfile(submission)
+                openGitHubPage(activity, communityEditorUrl(submission.name))
+            }, enabled = author.none { it.isISOControl() }, shape = ActionCorner) { Text("Copy JSON & open GitHub") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
 
 @Composable
-internal fun CommunitySubmissionLinks(activity: MainActivity, onDismiss: () -> Unit) {
-    var owner by rememberSaveable { mutableStateOf("") }
-    val links = CommunityForkLinks.fromOwner(owner)
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Share your profile on GitHub") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Hint("Your JSON is saved. On GitHub, create or reuse a fork named Droidoller.")
-                TextButton(onClick = { openGitHubPage(activity, COMMUNITY_FORK) }) { Text("Fork Droidoller") }
-                OutlinedTextField(owner, { owner = it.take(40) }, Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("Fork owner") },
-                    supportingText = {
-                        Text(if (owner.isNotBlank() && links == null) "Enter a valid GitHub username or organization."
-                            else "Your GitHub username or organization")
-                    },
-                    isError = owner.isNotBlank() && links == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                )
-                Hint("Upload the saved JSON to community-profiles in your fork and commit it to main. Then open a pull request.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { links?.let { openGitHubPage(activity, it.upload) } },
-                        enabled = links != null) { Text("Upload JSON") }
-                    TextButton(onClick = { links?.let { openGitHubPage(activity, it.pullRequest) } },
-                        enabled = links != null) { Text("Open pull request") }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-    )
+private fun SubmissionStep(number: String, instructions: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(number, color = Accent, style = MaterialTheme.typography.labelLarge)
+        Text(instructions, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 internal data class CommunityEntry(val filename: String) {

@@ -44,13 +44,17 @@ private enum class ButtonGesture(val label: String) {
 internal data class ProfileDocuments(
     val import: () -> Unit,
     val export: (Profile) -> Unit,
-    val submit: (Profile) -> Unit,
 )
 
+internal fun profileFilename(name: String): String {
+    val basename = name.replace(Regex("[^a-zA-Z0-9_-]+"), "-").trim('-').ifBlank { "droidoller-profile" }
+    return "$basename.json"
+}
+
 @Composable
-internal fun rememberProfileDocuments(activity: MainActivity, onSubmissionSaved: () -> Unit): ProfileDocuments {
+internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments {
     val scope = rememberCoroutineScope()
-    var export by remember { mutableStateOf<Pair<Profile, Boolean>?>(null) }
+    var export by remember { mutableStateOf<Profile?>(null) }
     val reader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -65,10 +69,9 @@ internal fun rememberProfileDocuments(activity: MainActivity, onSubmissionSaved:
         }
     }
     val writer = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val pending = export
+        val profile = export
         export = null
-        if (uri == null || pending == null) return@rememberLauncherForActivityResult
-        val (profile, submit) = pending
+        if (uri == null || profile == null) return@rememberLauncherForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -76,25 +79,16 @@ internal fun rememberProfileDocuments(activity: MainActivity, onSubmissionSaved:
                         .use { it.write(Configuration.export(profile).toByteArray(Charsets.UTF_8)) }
                 }
             }
-            result.fold(onSuccess = {
-                if (submit) {
-                    activity.profiles.firstOrNull { it.id == profile.id }?.let {
-                        activity.updateProfile(it.copy(author = profile.author))
-                    }
-                    onSubmissionSaved()
-                } else activity.inform("Profile exported.")
-            }, onFailure = { activity.inform("Export failed. ${it.message.orEmpty()}") })
+            result.fold(onSuccess = { activity.inform("Profile exported.") },
+                onFailure = { activity.inform("Export failed. ${it.message.orEmpty()}") })
         }
-    }
-    fun save(value: Profile, submit: Boolean) {
-        export = value to submit
-        val filename = value.name.replace(Regex("[^a-zA-Z0-9_-]+"), "-").trim('-').ifBlank { "droidoller-profile" }
-        writer.launch("$filename.json")
     }
     return ProfileDocuments(
         { reader.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-        { save(it, false) },
-        { save(it, true) },
+        { profile ->
+            export = profile
+            writer.launch(profileFilename(profile.name))
+        },
     )
 }
 
