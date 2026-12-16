@@ -112,6 +112,28 @@ class MainActivity : ComponentActivity() {
             else lastBluetoothHost
     internal var bluetoothRecoveryStep by mutableStateOf<BluetoothRecoveryStep?>(null)
         private set
+    internal var bluetoothScanningState by mutableStateOf<Boolean?>(null)
+        private set
+    private var scanningWasOn: Boolean? = null
+    private val restartBluetoothAfterShutdown = Runnable {
+        if (bluetoothRecoveryStep == BluetoothRecoveryStep.ENABLE_RADIO && bluetoothMode && resumed && hasWindowFocus()) {
+            if (bluetoothAdapterState() == BluetoothAdapter.STATE_OFF) {
+                bluetoothRecoveryStep = BluetoothRecoveryStep.STARTING_GAMEPAD
+                startBluetooth()
+            } else {
+                bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
+            }
+        }
+    }
+    private val bluetoothRepairEnableTimeout = Runnable {
+        if (bluetoothRecoveryStep == BluetoothRecoveryStep.STARTING_GAMEPAD &&
+            bluetoothAdapterState() != BluetoothAdapter.STATE_ON) {
+            bluetoothWanted = false
+            manualBluetoothStart = false
+            finishBluetoothRepairAttempt()
+            inform("Android did not turn Bluetooth back on.")
+        }
+    }
     private lateinit var identity: Identity
     private var bluetooth: BluetoothPad? = null
     internal var bluetoothStatus by mutableStateOf(BluetoothStatus())
@@ -159,6 +181,7 @@ class MainActivity : ComponentActivity() {
                 bluetoothWanted = false
                 manualBluetoothStart = false
                 cancelBluetoothPlayRequest()
+                finishBluetoothRepairAttempt()
                 message = "Allow Nearby devices to start Bluetooth gamepad mode."
             }
         }
@@ -168,12 +191,16 @@ class MainActivity : ComponentActivity() {
         val radio = bluetoothAdapterState()
         bluetoothJournal.record("Enable dialog returned ${it.resultCode}; adapter=${radioName(radio)}")
         if (bluetoothMode && bluetoothWanted) {
-            if (radio == BluetoothAdapter.STATE_ON) resumeBluetooth()
-            else if (it.resultCode != RESULT_OK && radio != BluetoothAdapter.STATE_TURNING_ON) {
+            if (radio == BluetoothAdapter.STATE_ON) {
+                resumeBluetooth()
+            } else if (it.resultCode != RESULT_OK && radio != BluetoothAdapter.STATE_TURNING_ON) {
                 bluetoothWanted = false
                 manualBluetoothStart = false
                 cancelBluetoothPlayRequest()
+                finishBluetoothRepairAttempt()
                 message = "Turn on Bluetooth to use gamepad mode."
+            } else if (bluetoothRecoveryStep == BluetoothRecoveryStep.STARTING_GAMEPAD) {
+                window.decorView.postDelayed(bluetoothRepairEnableTimeout, 8_000L)
             }
         }
     }
@@ -193,9 +220,21 @@ class MainActivity : ComponentActivity() {
             if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
             val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
             if (bluetoothMode || bluetoothWanted) bluetoothJournal.record("Adapter state changed to ${radioName(state)}")
-            if (!bluetoothMode || !bluetoothWanted || Build.VERSION.SDK_INT < 28) return
+            if (!bluetoothMode || Build.VERSION.SDK_INT < 28) return
+            if (state == BluetoothAdapter.STATE_OFF && bluetoothRecoveryStep == BluetoothRecoveryStep.TURN_OFF_RADIO) {
+                advanceBluetoothRecovery()
+            }
+            if (!bluetoothWanted) return
             when (state) {
-                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> bluetooth?.stop(keepLastError = true)
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                    bluetooth?.stop(keepLastError = true)
+                    if (state == BluetoothAdapter.STATE_OFF && !bluetoothEnablePrompt &&
+                        bluetoothRecoveryStep == BluetoothRecoveryStep.STARTING_GAMEPAD) {
+                        bluetoothWanted = false
+                        manualBluetoothStart = false
+                        finishBluetoothRepairAttempt()
+                    }
+                }
                 BluetoothAdapter.STATE_ON -> resumeBluetooth()
             }
         }
@@ -235,7 +274,14 @@ class MainActivity : ComponentActivity() {
         server.rumbleEnabled = settings.gameRumble && canVibrate
         serverWanted = savedInstanceState?.getBoolean("serverWanted") == true
         bluetoothWanted = savedInstanceState?.getBoolean("bluetoothWanted") == true
-        bluetoothRecoveryStep = BluetoothRecoveryStep.entries.firstOrNull { it.name == savedInstanceState?.getString("bluetoothRecoveryStep") }
+        bluetoothRecoveryStep = BluetoothRecoveryStep.entries.firstOrNull {
+            it.name == savedInstanceState?.getString("bluetoothRecoveryStep")
+        }
+        scanningWasOn = savedInstanceState?.getString("bluetoothScanningWasOn")?.toBooleanStrictOrNull()
+        bluetoothEnablePrompt = savedInstanceState?.getBoolean("bluetoothEnablePrompt") == true
+        if (bluetoothRecoveryStep == null && bluetoothMode && storage.restoreBluetoothScanning) {
+            finishBluetoothRepairAttempt(force = true)
+        }
         if (bluetoothMode && bluetoothWanted && savedInstanceState?.getBoolean("bluetoothGame") == true) {
             screen = Screen.GAME
             guideOpen = shouldShowGuide() || (savedInstanceState.getBoolean("guideOpen") && hasGuide())
@@ -263,6 +309,8 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("bluetoothGame", bluetoothMode && screen == Screen.GAME)
         outState.putBoolean("guideOpen", guideOpen)
         outState.putString("bluetoothRecoveryStep", bluetoothRecoveryStep?.name)
+        outState.putString("bluetoothScanningWasOn", scanningWasOn?.toString())
+        outState.putBoolean("bluetoothEnablePrompt", bluetoothEnablePrompt)
         super.onSaveInstanceState(outState)
     }
 
@@ -277,7 +325,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        finishBluetoothRecoveryWhenFocused()
+        advanceBluetoothRecovery()
         finishBluetoothPlayWhenFocused()
         if (bluetoothMode && bluetoothWanted && !bluetoothEnablePrompt) resumeBluetooth()
         updateBluetoothInput()
@@ -288,6 +336,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        window.decorView.removeCallbacks(restartBluetoothAfterShutdown)
         clearGameInput()
         updateBluetoothInput()
         // Android can revoke HID registration in the background. Let it keep a live link where supported.
@@ -306,6 +355,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        window.decorView.removeCallbacks(restartBluetoothAfterShutdown)
+        window.decorView.removeCallbacks(bluetoothRepairEnableTimeout)
         server.close()
         if (bluetoothAvailable) unregisterReceiver(bluetoothRadio)
         if (Build.VERSION.SDK_INT >= 28) bluetooth?.close()
@@ -407,7 +458,8 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun startBluetooth() {
-        if (!bluetoothMode || !bluetoothAvailable || Build.VERSION.SDK_INT < 28) return
+        if (!bluetoothMode || !bluetoothAvailable || Build.VERSION.SDK_INT < 28 ||
+            (bluetoothRecoveryStep != null && bluetoothRecoveryStep != BluetoothRecoveryStep.STARTING_GAMEPAD)) return
         bluetoothWanted = true
         manualBluetoothStart = true
         bluetoothJournal.record("Start Bluetooth tapped; adapter=${radioName(bluetoothAdapterState())}; permission=${canUseBluetooth()}")
@@ -421,6 +473,7 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun playFromHome() {
+        if (bluetoothMode && bluetoothRecoveryStep != null) return
         if (!bluetoothMode || bluetoothStatus.state == BluetoothState.CONNECTED) {
             play()
             return
@@ -433,7 +486,11 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (bluetoothStatus.state == BluetoothState.ERROR || bluetoothStatus.canRecoverRegistration) {
+        if (bluetoothStatus.canRecoverRegistration) {
+            startBluetoothRecovery()
+            return
+        }
+        if (bluetoothStatus.state == BluetoothState.ERROR) {
             openBluetoothPicker()
             return
         }
@@ -489,11 +546,13 @@ class MainActivity : ComponentActivity() {
             } catch (_: android.content.ActivityNotFoundException) {
                 bluetoothEnablePrompt = false
                 cancelBluetoothPlayRequest()
+                finishBluetoothRepairAttempt()
                 bluetoothJournal.record("Android Bluetooth enable dialog unavailable")
                 message = "Turn on Bluetooth in Android settings."
             } catch (_: SecurityException) {
                 bluetoothEnablePrompt = false
                 cancelBluetoothPlayRequest()
+                finishBluetoothRepairAttempt()
                 bluetoothJournal.record("Permission denied while opening Android Bluetooth enable dialog")
                 message = "Allow Nearby devices to turn on Bluetooth."
             }
@@ -501,7 +560,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resumeBluetooth() {
-        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || bluetoothRecoveryStep != null || !resumed || !hasWindowFocus() ||
+        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || !resumed || !hasWindowFocus() ||
+            (bluetoothRecoveryStep != null && bluetoothRecoveryStep != BluetoothRecoveryStep.STARTING_GAMEPAD) ||
             Build.VERSION.SDK_INT < 28 || bluetoothAdapterState() != BluetoothAdapter.STATE_ON) return
         if (bluetooth == null) {
             val store = storage
@@ -510,6 +570,7 @@ class MainActivity : ComponentActivity() {
                 val changedHost = (bluetoothStatus.state == BluetoothState.CONNECTED) != (next.state == BluetoothState.CONNECTED) ||
                     bluetoothStatus.connectedDevice != next.connectedDevice
                 bluetoothStatus = next
+                if (next.canManageHosts || next.state == BluetoothState.ERROR) finishBluetoothRepairAttempt()
                 if (changedHost && bluetoothMode) {
                     clearGameInput()
                     updateBluetoothInput()
@@ -542,7 +603,7 @@ class MainActivity : ComponentActivity() {
         }
         if (showDevicesAfterStart && (next.canManageHosts || next.state == BluetoothState.ERROR)) {
             cancelBluetoothPlayRequest()
-            if (next.state != BluetoothState.CONNECTED) openBluetoothPicker()
+            if (next.state != BluetoothState.CONNECTED && !next.canRecoverRegistration) openBluetoothPicker()
         }
         if (screen != Screen.HOME) return
         if (next.state == BluetoothState.ERROR || next.state == BluetoothState.OFF) {
@@ -568,7 +629,7 @@ class MainActivity : ComponentActivity() {
         if (bluetoothWanted) bluetoothJournal.record("Stop Bluetooth requested")
         bluetoothWanted = false
         manualBluetoothStart = false
-        bluetoothRecoveryStep = null
+        if (bluetoothRecoveryStep != null) finishBluetoothRepairAttempt(force = true)
         cancelBluetoothPlayRequest()
         closeBluetoothPicker()
         clearGameInput()
@@ -584,60 +645,99 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun startBluetoothRecovery() {
-        if (!bluetoothMode || !bluetoothStatus.canRecoverRegistration) return
+        if (!bluetoothMode || !bluetoothStatus.canRecoverRegistration || bluetoothRecoveryStep != null) return
+        show(Screen.HOME)
+        closeBluetoothPicker()
+        cancelBluetoothPlayRequest()
         bluetoothWanted = false
         manualBluetoothStart = false
-        cancelBluetoothPlayRequest()
-        closeBluetoothPicker()
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.stop(keepLastError = true)
+        scanningWasOn = readBluetoothScanning()
+        if (scanningWasOn == true) storage.restoreBluetoothScanning = true
         bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
+        bluetoothJournal.record("Bluetooth repair started; scanning=${scanningWasOn ?: "unknown"}")
         advanceBluetoothRecovery()
     }
 
     internal fun cancelBluetoothRecovery() {
-        bluetoothRecoveryStep = null
+        if (bluetoothRecoveryStep == BluetoothRecoveryStep.STARTING_GAMEPAD) stopBluetooth()
+        else finishBluetoothRepairAttempt(force = true)
     }
 
     internal fun openBluetoothRecoverySettings() {
-        val step = bluetoothRecoveryStep ?: return
-        val destinations = if (step == BluetoothRecoveryStep.TURN_OFF_RADIO) {
-            listOf(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)
-        } else {
-            // Some Settings apps do not expose the scanning page to third-party apps.
-            listOf("android.settings.LOCATION_SCANNING_SETTINGS", AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS)
+        val destinations = when (bluetoothRecoveryStep) {
+            BluetoothRecoveryStep.TURN_OFF_RADIO -> listOf(AndroidSettings.ACTION_BLUETOOTH_SETTINGS)
+            BluetoothRecoveryStep.CHECK_SCANNING, BluetoothRecoveryStep.TURN_OFF_SCANNING, BluetoothRecoveryStep.RESTORE_SCANNING ->
+                listOf("android.settings.LOCATION_SCANNING_SETTINGS", AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS)
+            else -> return
         }
-        for (action in destinations) {
-            val opened = runCatching { bluetoothRecoverySettings.launch(Intent(action)) }.isSuccess
-            if (opened) return
+        for (action in destinations + AndroidSettings.ACTION_SETTINGS) {
+            try {
+                bluetoothRecoverySettings.launch(Intent(action))
+                return
+            } catch (_: android.content.ActivityNotFoundException) {
+                // Settings destinations vary between phone vendors.
+            } catch (_: SecurityException) {
+                // Use the broader settings page if the specific activity is private.
+            }
         }
-        inform("Open Android Settings to change Bluetooth or Bluetooth scanning, then return here.")
+        inform("Open Android Settings, then return to Droidoller.")
     }
+
+    internal fun confirmOriginalBluetoothScanning(wasOn: Boolean) {
+        if (bluetoothRecoveryStep != BluetoothRecoveryStep.CHECK_SCANNING) return
+        scanningWasOn = wasOn
+        if (wasOn) storage.restoreBluetoothScanning = true
+        bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_SCANNING
+        advanceBluetoothRecovery(confirmUnknownScanning = true)
+    }
+
+    private fun readBluetoothScanning(): Boolean? = runCatching {
+        when (AndroidSettings.Global.getInt(contentResolver, "ble_scan_always_enabled", -1)) {
+            0 -> false
+            1 -> true
+            else -> null
+        }
+    }.getOrNull()
 
     internal fun advanceBluetoothRecovery(confirmUnknownScanning: Boolean = false) {
         val step = bluetoothRecoveryStep ?: return
+        if (!bluetoothMode || step == BluetoothRecoveryStep.STARTING_GAMEPAD) return
+        val scanning = readBluetoothScanning()
+        bluetoothScanningState = scanning
+        if (scanningWasOn == null && step == BluetoothRecoveryStep.TURN_OFF_RADIO && scanning != null) {
+            scanningWasOn = scanning
+            if (scanning) storage.restoreBluetoothScanning = true
+        }
         val off = bluetoothAdapterState() == BluetoothAdapter.STATE_OFF
-        val scanning = runCatching {
-            when (AndroidSettings.Global.getInt(contentResolver, "ble_scan_always_enabled", -1)) {
-                0 -> false
-                1 -> true
-                else -> null
-            }
-        }.getOrNull()
-        val next = step.afterSettings(off, scanning)
-        bluetoothRecoveryStep = if (confirmUnknownScanning && next == BluetoothRecoveryStep.CONFIRM_SCANNING) {
-            BluetoothRecoveryStep.ENABLE_RADIO
-        } else next
-        bluetoothJournal.record("Bluetooth recovery checked: radio off=$off; scanning=${scanning ?: "unknown"}; next=$bluetoothRecoveryStep")
+        val next = step.afterSettings(off, scanning, confirmUnknownScanning)
+        bluetoothRecoveryStep = next
+        if (step != next) bluetoothJournal.record("Bluetooth repair: $step → $next; radio off=$off; scanning=${scanning ?: "unknown"}")
+        if (next == null) {
+            storage.restoreBluetoothScanning = false
+            scanningWasOn = null
+            resumeBluetooth()
+        }
         finishBluetoothRecoveryWhenFocused()
     }
 
     private fun finishBluetoothRecoveryWhenFocused() {
-        if (bluetoothRecoveryStep != BluetoothRecoveryStep.ENABLE_RADIO || !resumed || !hasWindowFocus()) return
-        if (bluetoothAdapterState() != BluetoothAdapter.STATE_OFF) {
-            bluetoothRecoveryStep = BluetoothRecoveryStep.TURN_OFF_RADIO
-            return
-        }
-        bluetoothRecoveryStep = null
-        startBluetooth()
+        if (bluetoothRecoveryStep != BluetoothRecoveryStep.ENABLE_RADIO || !bluetoothMode || !resumed || !hasWindowFocus()) return
+        // The public adapter can report OFF while Android is still shutting down BLE scanning.
+        window.decorView.removeCallbacks(restartBluetoothAfterShutdown)
+        window.decorView.postDelayed(restartBluetoothAfterShutdown, 1_000L)
+    }
+
+    private fun finishBluetoothRepairAttempt(force: Boolean = false) {
+        if (!force && bluetoothRecoveryStep != BluetoothRecoveryStep.STARTING_GAMEPAD) return
+        window.decorView.removeCallbacks(restartBluetoothAfterShutdown)
+        window.decorView.removeCallbacks(bluetoothRepairEnableTimeout)
+        val scanning = readBluetoothScanning()
+        bluetoothScanningState = scanning
+        bluetoothRecoveryStep = BluetoothRecoveryStep.afterRepair(storage.restoreBluetoothScanning, scanning)
+        if (bluetoothRecoveryStep == null) storage.restoreBluetoothScanning = false
+        scanningWasOn = null
+        bluetoothJournal.record("Bluetooth repair finished; restore scanning=${bluetoothRecoveryStep == BluetoothRecoveryStep.RESTORE_SCANNING}")
     }
 
     @Suppress("DEPRECATION")
@@ -648,6 +748,9 @@ class MainActivity : ComponentActivity() {
         appendLine("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Adapter ${radioName(bluetoothAdapterState())}; Nearby devices granted=${canUseBluetooth()}")
         appendLine("Gamepad ${bluetoothStatus.state}; auto-reconnect=${settings.bluetoothAutoReconnect}")
+        bluetoothRecoveryStep?.let {
+            appendLine("Bluetooth repair $it; scanning restore pending=${storage.restoreBluetoothScanning}")
+        }
         bluetoothStatus.error?.let { appendLine(it) }
         appendLine()
         appendLine("App Bluetooth events (UTC)")
@@ -721,6 +824,9 @@ class MainActivity : ComponentActivity() {
             stopBluetooth()
         }
         settings = next
+        if (previous.transport != next.transport && bluetoothMode && storage.restoreBluetoothScanning) {
+            finishBluetoothRepairAttempt(force = true)
+        }
         server.rumbleEnabled = next.gameRumble && canVibrate
         if (Build.VERSION.SDK_INT >= 28) {
             bluetooth?.rumblePlayback = next.rumblePlayback

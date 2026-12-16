@@ -52,6 +52,10 @@ class Storage(context: Context) {
 
     internal fun saveBluetoothEvents(events: String) = prefs.edit { putString("bluetoothEvents", events) }
 
+    internal var restoreBluetoothScanning: Boolean
+        get() = prefs.getBoolean("restoreBluetoothScanning", false)
+        set(value) = prefs.edit { putBoolean("restoreBluetoothScanning", value) }
+
     fun saveProfiles(profiles: List<Profile>, selected: String) {
         prefs.edit {
             putString("profiles", Configuration.saveProfiles(profiles))

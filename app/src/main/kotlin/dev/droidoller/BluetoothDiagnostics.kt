@@ -45,13 +45,26 @@ internal enum class HidStartupFailure(val message: String, val retryable: Boolea
 }
 
 internal enum class BluetoothRecoveryStep {
-    TURN_OFF_RADIO, DISABLE_SCANNING, CONFIRM_SCANNING, ENABLE_RADIO;
+    TURN_OFF_RADIO, CHECK_SCANNING, TURN_OFF_SCANNING, ENABLE_RADIO, STARTING_GAMEPAD, RESTORE_SCANNING;
 
-    fun afterSettings(radioOff: Boolean, scanning: Boolean?): BluetoothRecoveryStep = when {
-        !radioOff -> TURN_OFF_RADIO
-        scanning == false -> ENABLE_RADIO
-        scanning == true || this == TURN_OFF_RADIO -> DISABLE_SCANNING
-        else -> CONFIRM_SCANNING
+    fun afterSettings(radioOff: Boolean, scanning: Boolean?, confirmed: Boolean = false): BluetoothRecoveryStep? =
+        when (this) {
+            RESTORE_SCANNING -> if (scanning == true || scanning == null && confirmed) null else this
+            ENABLE_RADIO, STARTING_GAMEPAD -> this
+            CHECK_SCANNING -> if (radioOff) this else TURN_OFF_RADIO
+            else -> when {
+                !radioOff -> TURN_OFF_RADIO
+                scanning == false -> ENABLE_RADIO
+                scanning == true -> TURN_OFF_SCANNING
+                this == TURN_OFF_SCANNING && confirmed -> ENABLE_RADIO
+                this == TURN_OFF_SCANNING -> this
+                else -> CHECK_SCANNING
+            }
+        }
+
+    companion object {
+        fun afterRepair(scanningWasOn: Boolean, scanning: Boolean?): BluetoothRecoveryStep? =
+            if (scanningWasOn && scanning != true) RESTORE_SCANNING else null
     }
 }
 

@@ -108,7 +108,6 @@ internal fun Droidoller(activity: MainActivity) {
     BackHandler(screen != Screen.HOME && screen != Screen.EDITOR) { activity.show(Screen.HOME) }
     var settingsSection by rememberSaveable { mutableStateOf(SettingsSection.NETWORK) }
     MaterialTheme(colorScheme = nexusColors) {
-        BluetoothRecoveryDialog(activity)
         if (activity.bluetoothMode && activity.bluetoothPickerOpen) BluetoothDevicePicker(activity)
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = MaterialTheme.colorScheme.onBackground) {
             val insets = if (screen == Screen.GAME || screen == Screen.EDITOR)
@@ -157,7 +156,12 @@ private fun Navigation(activity: MainActivity, stats: ServerStats, inline: Boole
             if (inline) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 NavigationButtons(activity)
             }
-            if (activity.bluetoothMode) BluetoothBadge(activity.bluetoothStatus) else ServerBadge(stats)
+            when {
+                !activity.bluetoothMode -> ServerBadge(stats)
+                activity.bluetoothRecoveryStep == BluetoothRecoveryStep.RESTORE_SCANNING -> StatusPill("Restore scanning", Notice)
+                activity.bluetoothRecoveryStep != null -> StatusPill("Bluetooth repair", Notice)
+                else -> BluetoothBadge(activity.bluetoothStatus)
+            }
         }
         if (!inline) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             NavigationButtons(activity)
@@ -263,21 +267,36 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
     NexusPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TransportPicker(activity)
+            val repair = activity.bluetoothRecoveryStep.takeIf { activity.bluetoothMode }
+            if (repair != null) {
+                BluetoothRecoveryControls(activity, repair)
+                return@Column
+            }
+            val fixBluetooth = activity.bluetoothMode && activity.bluetoothStatus.canRecoverRegistration
             Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 val waiting = activity.bluetoothPlayWaiting
                 Button(
-                    onClick = activity::playFromHome, enabled = !waiting, shape = ActionCorner,
-                    modifier = Modifier.semantics { if (waiting) stateDescription = "Connecting" },
+                    onClick = if (fixBluetooth) activity::startBluetoothRecovery else activity::playFromHome,
+                    enabled = !waiting || fixBluetooth, shape = ActionCorner,
+                    colors = if (fixBluetooth) ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ) else ButtonDefaults.buttonColors(),
+                    modifier = Modifier.semantics { if (waiting && !fixBluetooth) stateDescription = "Connecting" },
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
-                    if (waiting) {
+                    if (waiting && !fixBluetooth) {
                         ConnectionSpinner()
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(if (activity.bluetoothMode || stats.state == ServerState.RUNNING) "Play" else "Start & play")
+                    Text(when {
+                        fixBluetooth -> "Fix Bluetooth"
+                        activity.bluetoothMode || stats.state == ServerState.RUNNING -> "Play"
+                        else -> "Start & play"
+                    })
                 }
                 if (activity.bluetoothMode) ManageBluetoothButton(activity)
                 OutlinedButton(
@@ -287,7 +306,10 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
                     border = BorderStroke(1.dp, Outline),
                 ) { Text("Change profile") }
             }
-            if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus)
+            if (fixBluetooth) {
+                Text(HidStartupFailure.REGISTRATION_TIMEOUT.message, color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            } else if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus)
         }
     }
 }
@@ -484,34 +506,51 @@ private fun BluetoothManageDevices(activity: MainActivity) {
 }
 
 @Composable
-private fun BluetoothRecoveryDialog(activity: MainActivity) {
-    val step = activity.bluetoothRecoveryStep ?: return
-    if (step == BluetoothRecoveryStep.ENABLE_RADIO) return
-    val (title, steps) = when (step) {
+private fun BluetoothRecoveryControls(activity: MainActivity, step: BluetoothRecoveryStep) {
+    val (title, detail) = when (step) {
         BluetoothRecoveryStep.TURN_OFF_RADIO -> "Turn off Bluetooth" to
-            "Open Bluetooth settings, switch Bluetooth off, then return to Droidoller."
-        BluetoothRecoveryStep.DISABLE_SCANNING -> "Turn off Bluetooth scanning" to
-            "Switch off Bluetooth scanning under Location services, then return here. Droidoller will ask Android to turn Bluetooth back on."
-        BluetoothRecoveryStep.CONFIRM_SCANNING -> "Confirm Bluetooth scanning is off" to
-            "Once Bluetooth scanning is off, continue to let Android turn Bluetooth back on."
-        BluetoothRecoveryStep.ENABLE_RADIO -> return
+            "Switch off Bluetooth in Android Settings, then return here."
+        BluetoothRecoveryStep.CHECK_SCANNING -> "Check Bluetooth scanning" to
+            "In Location services, switch off Bluetooth scanning if it’s on. Tell us its starting state when you return."
+        BluetoothRecoveryStep.TURN_OFF_SCANNING -> "Turn off Bluetooth scanning" to
+            "Switch it off temporarily in Location services. You’ll be prompted to restore it after the repair."
+        BluetoothRecoveryStep.ENABLE_RADIO, BluetoothRecoveryStep.STARTING_GAMEPAD -> "Restarting Bluetooth gamepad" to
+            "Accept Android’s prompt to turn Bluetooth back on."
+        BluetoothRecoveryStep.RESTORE_SCANNING -> "Restore Bluetooth scanning" to
+            "Bluetooth scanning was on before the repair. Turn it back on in Location services, then return here."
     }
-    AlertDialog(
-        onDismissRequest = activity::cancelBluetoothRecovery,
-        title = { Text(title) },
-        text = { Text(steps) },
-        dismissButton = { TextButton(onClick = activity::cancelBluetoothRecovery) { Text("Cancel") } },
-        confirmButton = {
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { activity.advanceBluetoothRecovery(step == BluetoothRecoveryStep.CONFIRM_SCANNING) }) {
-                    Text(if (step == BluetoothRecoveryStep.CONFIRM_SCANNING) "Scanning is off" else "Check again")
-                }
-                TextButton(onClick = activity::openBluetoothRecoverySettings) {
-                    Text(if (step == BluetoothRecoveryStep.TURN_OFF_RADIO) "Bluetooth settings" else "Scanning settings")
-                }
+    val waiting = step == BluetoothRecoveryStep.ENABLE_RADIO || step == BluetoothRecoveryStep.STARTING_GAMEPAD
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (waiting) ConnectionSpinner()
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+    Text(detail, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!waiting) {
+            Button(onClick = activity::openBluetoothRecoverySettings, shape = ActionCorner,
+                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(if (step == BluetoothRecoveryStep.TURN_OFF_RADIO) "Bluetooth settings" else "Scanning settings")
             }
-        },
-    )
+        }
+        when {
+            step == BluetoothRecoveryStep.CHECK_SCANNING -> {
+                TextButton(onClick = { activity.confirmOriginalBluetoothScanning(wasOn = false) }) { Text("Was off") }
+                TextButton(onClick = { activity.confirmOriginalBluetoothScanning(wasOn = true) }) { Text("Switched it off") }
+            }
+            activity.bluetoothScanningState == null && step == BluetoothRecoveryStep.TURN_OFF_SCANNING ->
+                TextButton(onClick = { activity.advanceBluetoothRecovery(confirmUnknownScanning = true) }) {
+                    Text("Scanning is off")
+                }
+            activity.bluetoothScanningState == null && step == BluetoothRecoveryStep.RESTORE_SCANNING ->
+                TextButton(onClick = { activity.advanceBluetoothRecovery(confirmUnknownScanning = true) }) {
+                    Text("Scanning is back on")
+                }
+        }
+        if (step != BluetoothRecoveryStep.RESTORE_SCANNING) {
+            TextButton(onClick = activity::cancelBluetoothRecovery) { Text("Cancel") }
+        }
+    }
 }
 
 @Composable

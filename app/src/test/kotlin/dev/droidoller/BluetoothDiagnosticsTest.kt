@@ -47,19 +47,39 @@ class BluetoothDiagnosticsTest {
         assertEquals(HidStartupFailure.REGISTRATION_REJECTED.message, HidStartupFailure.REGISTRATION_REJECTED.terminalMessage)
     }
 
-    @Test fun guidedRecoveryEnablesTheRadioOnlyAfterCheckingBothSettings() {
+    @Test fun guidedRecoveryWaitsForRadioAndScanningToTurnOff() {
         val off = BluetoothRecoveryStep.TURN_OFF_RADIO
-        val scan = BluetoothRecoveryStep.DISABLE_SCANNING
-        val confirm = BluetoothRecoveryStep.CONFIRM_SCANNING
+        val scan = BluetoothRecoveryStep.TURN_OFF_SCANNING
         val enable = BluetoothRecoveryStep.ENABLE_RADIO
         assertEquals(off, off.afterSettings(radioOff = false, scanning = false))
         assertEquals(scan, off.afterSettings(radioOff = true, scanning = true))
-        assertEquals(scan, off.afterSettings(radioOff = true, scanning = null))
-        assertEquals(scan, scan.afterSettings(radioOff = true, scanning = true))
-        assertEquals(confirm, scan.afterSettings(radioOff = true, scanning = null))
-        assertEquals(off, confirm.afterSettings(radioOff = false, scanning = null))
+        assertEquals(scan, scan.afterSettings(radioOff = true, scanning = true, confirmed = true))
         assertEquals(enable, scan.afterSettings(radioOff = true, scanning = false))
         assertEquals(enable, off.afterSettings(radioOff = true, scanning = false))
+    }
+
+    @Test fun unknownOriginalScanningRequiresUserConfirmation() {
+        val off = BluetoothRecoveryStep.TURN_OFF_RADIO
+        val check = BluetoothRecoveryStep.CHECK_SCANNING
+        val scan = BluetoothRecoveryStep.TURN_OFF_SCANNING
+        val enable = BluetoothRecoveryStep.ENABLE_RADIO
+        assertEquals(check, off.afterSettings(radioOff = true, scanning = null))
+        assertEquals(check, check.afterSettings(radioOff = true, scanning = false))
+        assertEquals(off, check.afterSettings(radioOff = false, scanning = null))
+        assertEquals(scan, scan.afterSettings(radioOff = true, scanning = null))
+        assertEquals(enable, scan.afterSettings(radioOff = true, scanning = null, confirmed = true))
+    }
+
+    @Test fun repairRestoresOnlyScanningThatWasOriginallyEnabled() {
+        val restore = BluetoothRecoveryStep.RESTORE_SCANNING
+        assertNull(BluetoothRecoveryStep.afterRepair(scanningWasOn = false, scanning = false))
+        assertNull(BluetoothRecoveryStep.afterRepair(scanningWasOn = true, scanning = true))
+        assertEquals(restore, BluetoothRecoveryStep.afterRepair(scanningWasOn = true, scanning = false))
+        assertEquals(restore, BluetoothRecoveryStep.afterRepair(scanningWasOn = true, scanning = null))
+        assertEquals(restore, restore.afterSettings(radioOff = false, scanning = false, confirmed = true))
+        assertNull(restore.afterSettings(radioOff = false, scanning = true))
+        assertEquals(restore, restore.afterSettings(radioOff = false, scanning = null))
+        assertNull(restore.afterSettings(radioOff = false, scanning = null, confirmed = true))
     }
 
     @Test fun hostManagementStaysAvailableDuringReconnectAndWhileConnected() {

@@ -67,7 +67,7 @@ The command reports whether SDL sees the phone and whether it advertises rumble.
 
 If Bluetooth stops during startup, keep Droidoller in the foreground while it makes one automatic retry. The latest error stays visible until registration succeeds or you stop Bluetooth. **Retry Bluetooth** starts a fresh registration.
 
-If Android still fails to confirm registration, choose **Fix Bluetooth**. It opens Android’s settings so you can turn Bluetooth off, then turn off **Bluetooth scanning** under Location services. Return to Droidoller and accept Android’s prompt to turn Bluetooth back on. If guided recovery fails, restart the phone. If another app is acting as a Bluetooth controller, stop it before retrying. Pairing on the Mac comes after Droidoller shows **Ready to pair**.
+If Android still fails to confirm registration, **Fix Bluetooth** appears in place of **Play**. Use **Bluetooth settings** in the Play card to switch the radio off. Return to Droidoller and, if Bluetooth scanning was on, use **Scanning settings** to turn it off temporarily under **Location services → Bluetooth scanning**. Accept Android’s prompt to turn Bluetooth back on. If Droidoller asked you to switch scanning off, the Play card asks you to restore it after the repair or if you cancel. If guided recovery fails, restart the phone. Pair on the Mac once Droidoller is ready to pair.
 
 Open **Manage** to switch devices during a connection attempt, disconnect the current device, or stop Bluetooth gamepad mode. During pairing, the popup shows pairing instructions and any newly paired devices. Go **Back** to see your existing devices.
 
