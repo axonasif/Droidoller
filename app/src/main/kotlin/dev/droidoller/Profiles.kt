@@ -41,7 +41,8 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     var delete by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     val profile = activity.profile
-    val documents = rememberProfileDocuments(activity)
+    var submissionSaved by rememberSaveable { mutableStateOf(false) }
+    val documents = rememberProfileDocuments(activity, onSubmissionSaved = { submissionSaved = true })
     var creating by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -63,6 +64,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     val hasRoom = activity.profiles.size < Configuration.MAX_PROFILES
     if (creating) NewProfileDialog(activity, onDismiss = { creating = false })
     if (submitting) SubmitProfileDialog(profile, onDismiss = { submitting = false }, submit = documents.submit)
+    if (submissionSaved) CommunitySubmissionLinks(activity, onDismiss = { submissionSaved = false })
     if (rename) {
         var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }
         var description by rememberSaveable(profile.id) { mutableStateOf(profile.displayDescription()) }

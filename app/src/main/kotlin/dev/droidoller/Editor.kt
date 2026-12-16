@@ -49,7 +49,7 @@ internal data class ProfileDocuments(
 )
 
 @Composable
-internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments {
+internal fun rememberProfileDocuments(activity: MainActivity, onSubmissionSaved: () -> Unit): ProfileDocuments {
     val scope = rememberCoroutineScope()
     var export by remember { mutableStateOf<Pair<Profile, Boolean>?>(null) }
     val reader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -82,7 +82,7 @@ internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments 
                     activity.profiles.firstOrNull { it.id == profile.id }?.let {
                         activity.updateProfile(it.copy(author = profile.author))
                     }
-                    openGitHubPage(activity, COMMUNITY_UPLOAD)
+                    onSubmissionSaved()
                 } else activity.inform("Profile exported.")
             }, onFailure = { activity.inform("Export failed. ${it.message.orEmpty()}") })
         }
