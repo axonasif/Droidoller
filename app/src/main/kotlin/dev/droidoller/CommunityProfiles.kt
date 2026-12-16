@@ -6,10 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -22,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.droidoller.core.Configuration
 import dev.droidoller.core.Profile
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -30,11 +25,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val REPOSITORY = "github-activity/Droidoller"
+internal const val PROJECT_GITHUB = "https://github.com/$REPOSITORY"
 private const val FOLDER = "community-profiles"
-private const val COMMUNITY_BROWSE = "https://github.com/$REPOSITORY/tree/main/$FOLDER"
-internal const val COMMUNITY_UPLOAD = "https://github.com/$REPOSITORY/upload/main/$FOLDER"
+internal const val COMMUNITY_BROWSE = "$PROJECT_GITHUB/tree/main/$FOLDER"
+internal const val COMMUNITY_UPLOAD = "$PROJECT_GITHUB/upload/main/$FOLDER"
 
-internal fun openCommunityPage(activity: MainActivity, page: String) {
+internal fun openGitHubPage(activity: MainActivity, page: String) {
     try {
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
     } catch (_: ActivityNotFoundException) {
@@ -92,91 +88,18 @@ internal fun SubmitProfileDialog(profile: Profile, onDismiss: () -> Unit, submit
     )
 }
 
-private data class CommunityEntry(val filename: String) {
-    val title get() = filename.substringBeforeLast('.').replace('-', ' ').replace('_', ' ')
+internal data class CommunityEntry(val filename: String) {
+    val title = filename.substringBeforeLast('.').replace('-', ' ').replace('_', ' ')
 }
 
-@Composable
-internal fun CommunityProfilesDialog(activity: MainActivity, onDismiss: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf<List<CommunityEntry>?>(null) }
-    var selected by remember { mutableStateOf<CommunityEntry?>(null) }
-    var candidate by remember { mutableStateOf<Profile?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    LaunchedEffect(selected, reload) {
-        val entry = selected
-        error = null
-        candidate = null
-        try {
-            if (entry != null) {
-                candidate = withContext(Dispatchers.IO) {
-                    val url = "https://raw.githubusercontent.com/$REPOSITORY/main/$FOLDER/${Uri.encode(entry.filename)}"
-                    Configuration.import(download(url, Configuration.MAX_BYTES))
-                }
-            } else if (entries == null) {
-                entries = withContext(Dispatchers.IO) { readCommunityEntries() }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            error = if (entry == null) "Couldn't load community profiles. Check your internet connection or open GitHub."
-                else "Couldn't open this profile. It may have been removed or contain invalid JSON."
-        }
+internal suspend fun loadCommunityEntries(): Result<List<CommunityEntry>> =
+    withContext(Dispatchers.IO) { runCatching { readCommunityEntries() } }
+
+internal suspend fun loadCommunityProfile(entry: CommunityEntry): Result<Profile> = withContext(Dispatchers.IO) {
+    runCatching {
+        val url = "https://raw.githubusercontent.com/$REPOSITORY/main/$FOLDER/${Uri.encode(entry.filename)}"
+        Configuration.import(download(url, Configuration.MAX_BYTES))
     }
-    val profile = candidate
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (selected == null) "Search community profiles" else profile?.name ?: selected?.title.orEmpty()) },
-        text = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                when {
-                    error != null -> {
-                        Hint(error.orEmpty())
-                        TextButton(onClick = { reload++ }) { Text("Retry") }
-                    }
-                    profile != null -> {
-                        if (profile.author.isNotBlank()) Hint("by ${profile.author}")
-                        ControllerSurface(profile, Modifier.fillMaxWidth().height(88.dp), activity)
-                    }
-                    selected != null || entries == null -> Hint("Loading from GitHub…")
-                    else -> {
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                            label = { Text("Search by game or layout") })
-                        val results = entries.orEmpty().filter { it.title.contains(query.trim(), ignoreCase = true) }
-                        if (results.isEmpty()) {
-                            Hint(if (entries.isNullOrEmpty()) "No community profiles yet." else "No matching profiles.")
-                        } else {
-                            LazyColumn(Modifier.height(90.dp)) {
-                                items(results, key = { it.filename }) { entry ->
-                                    TextButton(onClick = { selected = entry }, modifier = Modifier.fillMaxWidth()) {
-                                        Text(entry.title, modifier = Modifier.padding(horizontal = 4.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (profile != null) {
-                Button(onClick = { activity.addProfile(profile); onDismiss() },
-                    enabled = activity.profiles.size < Configuration.MAX_PROFILES, shape = ActionCorner) { Text("Import") }
-            } else if (selected == null) {
-                TextButton(onClick = { openCommunityPage(activity, COMMUNITY_BROWSE) }) { Text("Open on GitHub") }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                if (selected != null) {
-                    candidate = null
-                    error = null
-                    selected = null
-                } else onDismiss()
-            }) { Text(if (selected == null) "Close" else "Back to search") }
-        },
-    )
 }
 
 private fun readCommunityEntries(): List<CommunityEntry> {

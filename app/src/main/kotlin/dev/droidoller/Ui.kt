@@ -39,7 +39,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
-import dev.droidoller.core.Configuration
 import dev.droidoller.core.Control
 import dev.droidoller.core.ControlKind
 import dev.droidoller.core.Dsu
@@ -121,10 +120,7 @@ internal fun Droidoller(activity: MainActivity) {
                 Column(Modifier.fillMaxSize()) {
                     if (screen != Screen.GAME && screen != Screen.EDITOR) Navigation(activity, stats, wide)
                     when (screen) {
-                        Screen.HOME -> Home(activity, stats, addresses, wide, showAbout = {
-                            settingsSection = SettingsSection.ABOUT
-                            activity.show(Screen.SETTINGS)
-                        })
+                        Screen.HOME -> Home(activity, stats, addresses, wide)
                         Screen.PROFILES -> Profiles(activity, wide)
                         Screen.SETTINGS -> SettingsScreen(activity, stats, addresses, wide, settingsSection) {
                             settingsSection = it
@@ -238,7 +234,7 @@ private fun BluetoothBadge(status: BluetoothStatus) {
 
 @Composable
 private fun Home(
-    activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean, showAbout: () -> Unit,
+    activity: MainActivity, stats: ServerStats, addresses: List<String>, wide: Boolean,
 ) {
     if (wide) {
         Row(
@@ -247,7 +243,7 @@ private fun Home(
         ) {
             Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayPanel(activity, stats, showAbout)
+                PlayPanel(activity, stats)
                 if (!activity.bluetoothMode) Connection(activity, stats, addresses, compact = true)
             }
             PreviewPanel(activity, Modifier.weight(.61f).fillMaxHeight())
@@ -255,7 +251,7 @@ private fun Home(
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlayPanel(activity, stats, showAbout)
+            PlayPanel(activity, stats)
             PreviewPanel(activity, Modifier.fillMaxWidth().height(250.dp))
             if (!activity.bluetoothMode) Connection(activity, stats, addresses)
         }
@@ -263,15 +259,11 @@ private fun Home(
 }
 
 @Composable
-private fun PlayPanel(activity: MainActivity, stats: ServerStats, showAbout: () -> Unit) {
+private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
     NexusPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             TransportPicker(activity)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = showAbout, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("About") }
-            }
+            Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -886,113 +878,4 @@ internal fun Meter(label: String, value: Float, range: ClosedFloatingPointRange<
     SideEffect { slider.value = value }
     Slider(state = slider, onValueChange = change, onValueChangeFinished = finish,
         colors = SliderDefaults.colors(inactiveTrackColor = Outline))
-}
-
-@Composable
-internal fun Profiles(activity: MainActivity, wide: Boolean) {
-    var rename by remember { mutableStateOf(false) }
-    var delete by remember { mutableStateOf(false) }
-    var reset by remember { mutableStateOf(false) }
-    val profile = activity.profile
-    val documents = rememberProfileDocuments(activity)
-    var creating by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
-    var submitting by remember { mutableStateOf(false) }
-    val hasRoom = activity.profiles.size < Configuration.MAX_PROFILES
-    if (creating) NewProfileDialog(activity, onDismiss = { creating = false })
-    if (searching) CommunityProfilesDialog(activity, onDismiss = { searching = false })
-    if (submitting) SubmitProfileDialog(profile, onDismiss = { submitting = false }, submit = documents.submit)
-    if (rename) {
-        var name by remember(profile.id) { mutableStateOf(profile.name) }
-        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename profile") },
-            text = { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = {
-                    activity.updateProfile(profile.copy(name = name.trim()))
-                    rename = false
-                }, enabled = name.isNotBlank() && name.none { it.isISOControl() }) { Text("Save") }
-            }, dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
-    }
-    if (delete || reset) {
-        AlertDialog(onDismissRequest = { delete = false; reset = false },
-            title = { Text(if (delete) "Delete profile?" else "Reset profile?") },
-            text = { Text(if (delete) "This removes ${profile.name} from this phone." else
-                "This restores the original controls and mappings for ${profile.name}.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (delete) activity.removeProfile(profile.id) else {
-                        activity.updateProfile(Configuration.reset(profile))
-                        activity.motion.reset()
-                    }
-                    delete = false
-                    reset = false
-                }) { Text(if (delete) "Delete" else "Reset") }
-            }, dismissButton = { TextButton(onClick = { delete = false; reset = false }) { Text("Cancel") } })
-    }
-    @Composable fun Library(modifier: Modifier) {
-        Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            SectionTitle("Controller profiles")
-            val descriptions = mapOf(
-                "standard" to "Independent sticks and full controls",
-                "racing" to "Steering stick, face buttons and item hold",
-                "combined" to "One stick for steering and throttle",
-                "tilt" to "Tilt steering with accelerate and brake buttons",
-            )
-            for (item in activity.profiles) {
-                val active = profile.id == item.id
-                Row(Modifier.fillMaxWidth().background(if (active) PanelAlt else Panel, Corner)
-                    .border(1.dp, if (active) Accent.copy(alpha = .55f) else Line, Corner)
-                    .selectable(active, role = Role.RadioButton, onClick = { activity.choose(item.id) })
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = active, onClick = null)
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.name, color = TextBright, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (item.author.isNotBlank()) Hint("by ${item.author}")
-                        else descriptions[item.id]?.let { Hint(it) }
-                    }
-                }
-            }
-        }
-    }
-    @Composable fun Actions(modifier: Modifier) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelGroup(profile.name) {
-                ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
-                    TextButton(onClick = {
-                        activity.addProfile(profile.copy(id = Configuration.newId(), name = profile.name.take(34) + " copy"))
-                    }, enabled = hasRoom) { Text("Duplicate") }
-                    TextButton(onClick = { rename = true }) { Text("Rename") }
-                    TextButton(onClick = { reset = true }) { Text("Reset") }
-                    TextButton(onClick = { delete = true }, enabled = activity.profiles.size > 1) { Text("Delete") }
-                }
-            }
-            PanelGroup("Profile files") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TextButton(onClick = documents.import) { Text("Import JSON") }
-                    TextButton(onClick = { documents.export(profile) }) { Text("Export JSON") }
-                    TextButton(onClick = { submitting = true }) { Text("Submit to community") }
-                    TextButton(onClick = activity::restorePresets) { Text("Restore missing presets") }
-                }
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(onClick = { creating = true }, enabled = hasRoom, shape = ActionCorner) { Text("New profile") }
-            OutlinedButton(onClick = { searching = true }, shape = ActionCorner) { Text("Search community") }
-        }
-        if (wide) Row(Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Library(Modifier.weight(.40f).fillMaxHeight().verticalScroll(rememberScrollState()))
-            Actions(Modifier.weight(.60f).fillMaxHeight().verticalScroll(rememberScrollState()))
-        } else Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Library(Modifier.fillMaxWidth())
-            Actions(Modifier.fillMaxWidth())
-        }
-    }
 }

@@ -1,6 +1,6 @@
 # Releasing Droidoller
 
-Update `versionName` and increment `versionCode` in `app/build.gradle.kts`. Update the About screen in `app/src/main/kotlin/dev/droidoller/Settings.kt`, then merge the changes into `main`. Tag the exact commit you want to publish, using `v` followed by `versionName`.
+Update `versionName` and increment `versionCode` in `app/build.gradle.kts`. Merge the changes into `main`. The About screen reads the installed APK version automatically. Tag the exact commit you want to publish, using `v` followed by `versionName`.
 
 ```sh
 git tag v1.4.5

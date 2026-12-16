@@ -1,6 +1,6 @@
 # Droidoller community profiles
 
-Browse and import these layouts from **Profiles → Search community** in Droidoller.
+Browse and import these layouts from **Profiles → Community** in Droidoller.
 
 To contribute, open your profile in Droidoller and choose **Submit to community**. Enter an optional author name, save the JSON, then upload that file on the GitHub page that opens. Use a filename that describes the game or layout. If GitHub asks, fork the repository and propose the upload as a pull request. Approved JSON files in this folder appear in the app's search.
 

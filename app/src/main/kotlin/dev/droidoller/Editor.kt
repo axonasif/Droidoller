@@ -82,7 +82,7 @@ internal fun rememberProfileDocuments(activity: MainActivity): ProfileDocuments 
                     activity.profiles.firstOrNull { it.id == profile.id }?.let {
                         activity.updateProfile(it.copy(author = profile.author))
                     }
-                    openCommunityPage(activity, COMMUNITY_UPLOAD)
+                    openGitHubPage(activity, COMMUNITY_UPLOAD)
                 } else activity.inform("Profile exported.")
             }, onFailure = { activity.inform("Export failed. ${it.message.orEmpty()}") })
         }

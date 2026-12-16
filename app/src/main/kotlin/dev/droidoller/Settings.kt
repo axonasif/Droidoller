@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.pm.PackageInfoCompat
 import dev.droidoller.core.Button
 import dev.droidoller.core.Dsu
 import dev.droidoller.core.HapticStyle
@@ -72,22 +73,43 @@ internal fun SettingsScreen(
                     when (activeSection) {
                         SettingsSection.NETWORK -> NetworkSettings(activity, stats, addresses, wide)
                         SettingsSection.CONTROLLER, SettingsSection.FEEDBACK -> ControllerSettings(activity, wide)
-                        SettingsSection.ABOUT -> SettingsColumns(wide, leading = {
-                            PanelGroup("${stringResource(R.string.app_name)} 1.4.5") {
-                                Hint("An open-source Android touchscreen controller for full-input DSU emulators.")
-                                Hint("Android 8.0 and later · DSU protocol 1001 · MIT License")
-                                Hint("Runs on your local network. DSU packets are unauthenticated and unencrypted.")
-                            }
-                        }, trailing = {
-                            PanelGroup("Libraries and references") {
-                                Hint("AndroidX, Jetpack Compose, Material 3 and Kotlin use Apache 2.0 licenses. The project README lists the protocol references and third-party notices.")
-                            }
-                        })
+                        SettingsSection.ABOUT -> AboutSettings(activity, wide)
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AboutSettings(activity: MainActivity, wide: Boolean) {
+    @Suppress("DEPRECATION")
+    val info = remember(activity) { activity.packageManager.getPackageInfo(activity.packageName, 0) }
+    SettingsColumns(wide, leading = {
+        PanelGroup(stringResource(R.string.app_name)) {
+            Hint("Version ${info.versionName} · Build ${PackageInfoCompat.getLongVersionCode(info)}")
+            Text("Turn your Android phone into a customizable touchscreen gamepad over Bluetooth or Wi-Fi DSU.",
+                style = MaterialTheme.typography.bodyMedium)
+            Hint("Android 8.0 and later. Bluetooth gamepad mode requires Android 9 or later and HID Device support.")
+        }
+    }, trailing = {
+        PanelGroup("Project and licenses") {
+            Hint("Droidoller is open source under the MIT License. Third-party notices are in the project references.")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { openGitHubPage(activity, PROJECT_GITHUB) }) { Text("GitHub") }
+                TextButton(onClick = { openGitHubPage(activity, "$PROJECT_GITHUB#choose-one-of-three-connection-methods") }) {
+                    Text("Setup guide")
+                }
+                TextButton(onClick = { openGitHubPage(activity, "$PROJECT_GITHUB/blob/main/docs/references.md") }) {
+                    Text("Licenses and references")
+                }
+            }
+        }
+        PanelGroup("Network and privacy") {
+            Hint("Gameplay runs over Bluetooth or your local Wi-Fi. The Community profiles section loads its catalog from GitHub.")
+            Hint("Wi-Fi DSU uses protocol ${Dsu.VERSION}. Packets are unauthenticated and unencrypted.")
+        }
+    })
 }
 
 @Composable

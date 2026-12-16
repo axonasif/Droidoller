@@ -61,7 +61,7 @@ Use this when your emulator accepts full DSU controller input, as in Cemu, Dolph
 
 ![Droidoller’s Play screen with connection controls and an interactive profile preview](docs/screenshots/play.png)
 
-Pick a layout under **Profiles** or try it in the interactive preview on **Play**. Open **Edit layout** to customize buttons and volume keys, or use the editor’s **Settings → Motion** tab to configure tilt. Use **Settings → Controller** to adjust game rumble and touch haptics.
+Open **Profiles** to browse **Stock**, **Your profiles**, and **Community** layouts. Tap **+** to create a profile or the magnifying glass to filter the list in place. You can also try the active layout in the interactive preview on **Play**. Open **Edit layout** to customize buttons and volume keys, or use the editor’s **Settings → Motion** tab to configure tilt. Use **Settings → Controller** to adjust game rumble and touch haptics.
 
 - [Profiles, button gestures, macros, combined racing sticks and tilt calibration](docs/controller.md)
 - [Other connection methods, including the Wi-Fi virtual gamepad bridge and SDL mapping](docs/macos.md#other-macos-methods)
