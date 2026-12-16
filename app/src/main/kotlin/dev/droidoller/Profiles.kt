@@ -37,7 +37,7 @@ import dev.droidoller.core.Profile
 
 @Composable
 internal fun Profiles(activity: MainActivity, wide: Boolean) {
-    var rename by remember { mutableStateOf(false) }
+    var rename by rememberSaveable { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf(false) }
     val profile = activity.profile
@@ -64,12 +64,24 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     if (creating) NewProfileDialog(activity, onDismiss = { creating = false })
     if (submitting) SubmitProfileDialog(profile, onDismiss = { submitting = false }, submit = documents.submit)
     if (rename) {
-        var name by remember(profile.id) { mutableStateOf(profile.name) }
-        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename profile") },
-            text = { OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true) },
+        var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }
+        var description by rememberSaveable(profile.id) { mutableStateOf(profile.displayDescription()) }
+        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Profile details") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(),
+                        label = { Text("Name") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+                    OutlinedTextField(description, { value ->
+                        description = value.replace('\r', ' ').replace('\n', ' ').filterNot { it.isISOControl() }
+                            .take(Configuration.MAX_PROFILE_DESCRIPTION)
+                    }, Modifier.fillMaxWidth(), label = { Text("Description (optional)") }, minLines = 2, maxLines = 3,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    activity.updateProfile(profile.copy(name = name.trim()))
+                    activity.updateProfile(profile.copy(name = name.trim(), description = description.trim()))
                     rename = false
                 }, enabled = name.isNotBlank() && name.none { it.isISOControl() }) { Text("Save") }
             }, dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
@@ -93,6 +105,8 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
     @Composable fun Actions(modifier: Modifier) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PanelGroup(profile.name) {
+                profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
+                if (profile.author.isNotBlank()) Hint("by ${profile.author}")
                 ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     TextButton(onClick = { activity.show(Screen.EDITOR) }) { Text("Edit layout") }
@@ -160,12 +174,8 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item("stock-heading") { LibraryHeading("Stock") }
-                if (stockResults.isEmpty()) item("stock-empty") {
-                    Hint(if (filter.isBlank()) "No stock profiles installed." else "No matching stock profiles.")
-                }
                 items(stockResults, key = { "local:${it.id}" }) { item ->
-                    LocalProfileRow(item, active = item.id == profile.id, stock = true) {
+                    LocalProfileRow(item, active = item.id == profile.id) {
                         focusManager.clearFocus()
                         communitySelection = null
                         activity.choose(item.id)
@@ -176,7 +186,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                     Hint(if (filter.isBlank()) "Profiles you create or import appear here." else "No matching saved profiles.")
                 }
                 items(personalResults, key = { "local:${it.id}" }) { item ->
-                    LocalProfileRow(item, active = item.id == profile.id, stock = false) {
+                    LocalProfileRow(item, active = item.id == profile.id) {
                         focusManager.clearFocus()
                         communitySelection = null
                         activity.choose(item.id)
@@ -232,7 +242,16 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
 }
 
 private fun Profile.matches(query: String) =
-    name.contains(query, ignoreCase = true) || author.contains(query, ignoreCase = true)
+    name.contains(query, ignoreCase = true) || author.contains(query, ignoreCase = true) ||
+        displayDescription().contains(query, ignoreCase = true)
+
+private fun Profile.displayDescription(): String = description ?: when (id) {
+    "standard" -> "Independent sticks and full controls"
+    "racing" -> "Steering stick, face buttons and item hold"
+    "combined" -> "One stick for steering and throttle"
+    "tilt" -> "Tilt steering with accelerate and brake buttons"
+    else -> ""
+}
 
 @Composable
 private fun LibraryHeading(title: String) {
@@ -246,14 +265,8 @@ private fun Modifier.profileRow(active: Boolean) = fillMaxWidth()
     .clip(Corner)
 
 @Composable
-private fun LocalProfileRow(item: Profile, active: Boolean, stock: Boolean, onClick: () -> Unit) {
-    val description = if (item.author.isNotBlank()) "by ${item.author}" else if (stock) when (item.id) {
-        "standard" -> "Independent sticks and full controls"
-        "racing" -> "Steering stick, face buttons and item hold"
-        "combined" -> "One stick for steering and throttle"
-        "tilt" -> "Tilt steering with accelerate and brake buttons"
-        else -> null
-    } else null
+private fun LocalProfileRow(item: Profile, active: Boolean, onClick: () -> Unit) {
+    val description = item.displayDescription().ifBlank { item.author.takeIf { it.isNotBlank() }?.let { "by $it" } }
     Row(Modifier.profileRow(active).selectable(active, role = Role.RadioButton, onClick = onClick)
         .heightIn(min = 50.dp).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -280,6 +293,7 @@ private fun CommunityProfilePreview(entry: CommunityEntry, canImport: Boolean, o
     PanelGroup(profile?.name ?: entry.title) {
         when {
             profile != null -> {
+                profile.description?.takeIf { it.isNotBlank() }?.let { Hint(it) }
                 if (profile.author.isNotBlank()) Hint("by ${profile.author}")
                 ControllerSurface(profile, Modifier.fillMaxWidth().height(134.dp).background(Ink, RoundedCornerShape(8.dp)))
                 Button(onClick = { onImport(profile) }, enabled = canImport, shape = ActionCorner) { Text("Import profile") }

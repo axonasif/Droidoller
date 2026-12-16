@@ -32,6 +32,7 @@ object Configuration {
     const val MAX_PROFILES = 32
     const val MAX_CONTROLS = 48
     const val MAX_CONTROL_DESCRIPTION = 160
+    const val MAX_PROFILE_DESCRIPTION = 160
     const val MAX_AUTHOR = 64
     val GRID_SPACING = listOf(8, 12, 16, 24, 32)
 
@@ -51,7 +52,9 @@ object Configuration {
     fun createProfile(name: String, base: Profile? = null): Profile =
         (base ?: Presets.blank).copy(id = newId(), name = name, author = "")
     fun newId(): String = UUID.randomUUID().toString()
-    fun reset(profile: Profile): Profile = Presets.baseline(profile.preset).copy(id = profile.id, name = profile.name, author = profile.author)
+    fun reset(profile: Profile): Profile = Presets.baseline(profile.preset).copy(
+        id = profile.id, name = profile.name, author = profile.author, description = profile.description,
+    )
 
     fun saveProfiles(profiles: List<Profile>): String = JSONArray(profiles.map(::encode)).toString()
     fun loadProfiles(source: String): List<Profile> {
@@ -154,7 +157,10 @@ object Configuration {
 
     private fun encode(p: Profile): JSONObject = JSONObject()
         .put("schema", SCHEMA).put("id", p.id).put("name", p.name).put("preset", p.preset)
-        .apply { if (p.author.isNotBlank()) put("author", p.author) }
+        .apply {
+            if (p.author.isNotBlank()) put("author", p.author)
+            p.description?.let { put("description", it) }
+        }
         .put("labels", p.labels.name).put("combined", p.combined).put("swipeButtons", p.swipeButtons)
         .put("rollButtons", p.rollButtons)
         .put("showGuideOnFirstPlay", p.showGuideOnFirstPlay)
@@ -227,6 +233,7 @@ object Configuration {
             rollButtons = o.optBoolean("rollButtons") && !o.optBoolean("swipeButtons"),
             showGuideOnFirstPlay = o.optBoolean("showGuideOnFirstPlay", true),
             author = o.safeString("author", MAX_AUTHOR, ""),
+            description = if (o.has("description")) o.safeString("description", MAX_PROFILE_DESCRIPTION, "") else null,
         )
     }
 

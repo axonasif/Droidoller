@@ -52,6 +52,26 @@ class ConfigurationTest {
         assertEquals(blank.copy(author = draft.author), Configuration.reset(draft))
     }
 
+    @Test fun profileDescriptionsSurviveSharingAndLayoutReset() {
+        val stock = Presets.default
+        val profile = stock.copy(name = "Race night", author = "pad-user", description = "Item hold and volume shortcuts")
+        assertEquals(profile, Configuration.import(Configuration.export(profile)).copy(id = profile.id))
+        assertEquals(profile, Configuration.loadProfiles(Configuration.saveProfiles(listOf(profile))).single())
+        assertEquals(profile, Configuration.reset(profile.copy(controls = emptyList())))
+        assertEquals(profile.description, Configuration.createProfile("Race night copy", profile).description)
+
+        assertNull(Configuration.import(Configuration.export(stock)).description)
+        assertEquals("", Configuration.import(Configuration.export(stock.copy(description = ""))).description)
+    }
+
+    @Test fun rejectsInvalidImportedProfileDescriptions() {
+        val source = JSONObject(Configuration.export(Presets.default))
+        for (invalid in listOf(42, "a".repeat(Configuration.MAX_PROFILE_DESCRIPTION + 1), "with\nline break")) {
+            source.put("description", invalid)
+            assertThrows(IllegalArgumentException::class.java) { Configuration.import(source.toString()) }
+        }
+    }
+
     @Test fun guideDescriptionsAndOptionalFeedbackSettingsRoundTrip() {
         val preset = Presets.profiles.first()
         val profile = preset.copy(showGuideOnFirstPlay = false, controls = preset.controls.map { control ->

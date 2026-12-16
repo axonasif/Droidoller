@@ -11,11 +11,11 @@ Choose and customize profiles, then tune how the controller responds while you p
 | Combined racing | One right-side stick for proportional steering and throttle or brake, with drift and item buttons on the left. |
 | Tilt steering | Phone tilt for steering, with touchscreen accelerate, brake, drift, item, rear-view and pause. |
 
-Tap **+** next to **Controller profiles** to start from scratch or copy an existing profile. The editor opens so you can place and map controls. You can rename, duplicate, reset or delete profiles. **Restore missing presets** adds built-ins you previously deleted. Each profile remembers its controls, appearance, axis routing and motion settings.
+Tap **+** next to **Controller profiles** to start from scratch or copy an existing profile. The editor opens so you can place and map controls. Use **Rename** to edit the name and add or clear a short description. Descriptions appear in the profile list and travel with exported layouts. You can also duplicate, reset or delete profiles. **Restore missing presets** adds built-ins you previously deleted. Each profile remembers its controls, appearance, axis routing and motion settings.
 
 ### Community profiles
 
-**Profiles** loads the **Community** section from GitHub below **Stock** and **Your profiles**. Tap the magnifying glass to filter all three sections as you type. Tap a community result to preview it, then choose **Import profile** to save an editable copy under **Your profiles**. You can also download a JSON file from GitHub and use **Import JSON**. [Community profiles on GitHub](../community-profiles/)
+**Profiles** shows built-in layouts first, followed by **Your profiles** and **Community**. Community layouts load from GitHub. Tap the magnifying glass to filter the list as you type. Tap a community result to preview it, then choose **Import profile** to save an editable copy under **Your profiles**. You can also download a JSON file from GitHub and use **Import JSON**. [Community profiles on GitHub](../community-profiles/)
 
 To share a profile, choose **Submit to community**, optionally enter your GitHub username or display name, and save the JSON. Upload the file from GitHub when the browser opens, then submit your changes for review. If GitHub asks, fork the repo and propose the file in a pull request. The optional `author` field appears in search previews and in the profile library after import.
 

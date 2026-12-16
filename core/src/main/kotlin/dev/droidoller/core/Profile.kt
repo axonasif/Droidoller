@@ -89,6 +89,8 @@ data class Profile(
     val rollButtons: Boolean = false,
     val showGuideOnFirstPlay: Boolean = true,
     val author: String = "",
+    // An absent value uses the stock subtitle. An empty value clears it.
+    val description: String? = null,
 )
 
 object Presets {
