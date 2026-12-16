@@ -95,11 +95,12 @@ internal class BluetoothPad(
 
     val rumbleLevel get() = if (playing && SystemClock.uptimeMillis() - motorAt < 250) motor else 0
 
-    fun start(autoReconnect: Boolean, manual: Boolean) = enqueue {
+    fun start(autoReconnect: Boolean, manual: Boolean, access: BluetoothForeground) = enqueue {
+        val active = session
+        if (!access.canResume(registered = active?.registered == true)) return@enqueue
         val newRequest = !foreground || manual
         foreground = true
         reconnect.enabled = autoReconnect
-        val active = session
         if (newRequest) {
             recovery.reset()
             if (active?.automaticConnectionInFlight != true) reconnect.begin()
@@ -153,7 +154,15 @@ internal class BluetoothPad(
 
     fun refreshHosts() = enqueue { session?.refreshHosts() }
 
-    fun connect(address: String) = enqueue { session?.chooseHost(address) }
+    fun connect(address: String, onUnavailable: () -> Unit) = enqueue {
+        val active = session
+        if (active?.registered == true && foreground) {
+            active.chooseHost(address)
+        } else {
+            journal.record("Host connect unavailable; registered=${active?.registered == true}; foreground=$foreground")
+            main.post { onUnavailable() }
+        }
+    }
 
     fun disconnectHost() = enqueue { session?.disconnectHost() }
 
@@ -557,7 +566,6 @@ internal class BluetoothPad(
         }
 
         fun chooseHost(address: String) {
-            if (!registered || !foreground) return
             val peer = pairedPeer(address)
             if (peer == null) {
                 publishHosts(status.copy(error = "This device is no longer paired. Pair it again before connecting."))

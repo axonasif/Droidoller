@@ -86,6 +86,21 @@ internal enum class BluetoothStartAction {
     }
 }
 
+internal enum class BluetoothForeground {
+    ACTIVITY, PICKER;
+
+    fun canResume(registered: Boolean) = this == ACTIVITY || registered
+
+    companion object {
+        fun active(resumed: Boolean, activityFocused: Boolean, pickerOpen: Boolean): BluetoothForeground? = when {
+            !resumed -> null
+            pickerOpen -> PICKER
+            activityFocused -> ACTIVITY
+            else -> null
+        }
+    }
+}
+
 /** The initial attempt and one automatic retry share a budget. A manual retry or a new foreground session resets it. */
 internal class HidStartupRecovery {
     var attempt = 1

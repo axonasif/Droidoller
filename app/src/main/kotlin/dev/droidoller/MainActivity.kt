@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!::input.isInitialized) return
-        if (Build.VERSION.SDK_INT >= 28) bluetooth?.registrationWindowFocused = hasFocus && resumed
+        if (Build.VERSION.SDK_INT >= 28) bluetooth?.registrationWindowFocused = hasFocus && resumed && !bluetoothPickerOpen
         if (!hasFocus) clearGameInput() else {
             updateWindow()
             finishBluetoothRecoveryWhenFocused()
@@ -592,10 +592,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resumeBluetooth() {
-        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt || !resumed || !hasWindowFocus() ||
+        if (!bluetoothMode || !bluetoothWanted || bluetoothEnablePrompt ||
             (bluetoothRecoveryStep != null && bluetoothRecoveryStep != BluetoothRecoveryStep.STARTING_GAMEPAD) ||
             Build.VERSION.SDK_INT < 28 || bluetoothAdapterState() != BluetoothAdapter.STATE_ON) return
+        val access = BluetoothForeground.active(resumed, hasWindowFocus(), bluetoothPickerOpen) ?: return
         if (bluetooth == null) {
+            if (access != BluetoothForeground.ACTIVITY) return
             val store = storage
             bluetooth = BluetoothPad(this, identity.mac, { input.snapshot }, { battery },
                 store.bluetoothHistory(), store::saveBluetoothHistory, inputHandoff, bluetoothJournal) { next ->
@@ -612,9 +614,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         bluetooth?.rumblePlayback = settings.rumblePlayback
-        bluetooth?.registrationWindowFocused = true
-        bluetooth?.start(settings.bluetoothAutoReconnect, manualBluetoothStart)
-        manualBluetoothStart = false
+        bluetooth?.registrationWindowFocused = access == BluetoothForeground.ACTIVITY
+        bluetooth?.start(settings.bluetoothAutoReconnect, manualBluetoothStart, access)
+        if (access == BluetoothForeground.ACTIVITY) manualBluetoothStart = false
         updateBluetoothInput()
     }
 
@@ -817,8 +819,20 @@ class MainActivity : ComponentActivity() {
     internal fun connectBluetooth(host: BluetoothHost) {
         if (bluetoothPairing && newlyPairedBluetoothDevices.none { it.address == host.address }) return
         if (Build.VERSION.SDK_INT >= 28 && canUseBluetooth()) {
-            if (bluetoothPickerOpen) pickerTarget = host.address
-            bluetooth?.connect(host.address)
+            val pad = bluetooth ?: return
+            if (bluetoothPickerOpen) {
+                // A picker can own focus even though Android has resumed the activity.
+                resumeBluetooth()
+                finishBluetoothPairing()
+                pickerTarget = host.address
+            }
+            pad.connect(host.address) {
+                if (!isDestroyed && bluetoothMode && bluetooth === pad && bluetoothWanted) {
+                    if (pickerTarget == host.address) pickerTarget = null
+                    if (playOnBluetoothHost == host.address) cancelBluetoothPlayRequest()
+                    inform("Bluetooth gamepad is not ready. Start Bluetooth again if it stopped.")
+                }
+            }
         }
     }
 
@@ -833,6 +847,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         bluetoothPickerOpen = true
+        resumeBluetooth()
         refreshBluetoothHosts()
     }
 

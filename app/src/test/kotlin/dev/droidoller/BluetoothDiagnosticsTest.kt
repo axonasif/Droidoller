@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BluetoothDiagnosticsTest {
+    @Test fun returningFromAndroidPairingResumesTheRegisteredPadWhileManageOwnsFocus() {
+        val access = BluetoothForeground.active(resumed = true, activityFocused = false, pickerOpen = true)
+        assertEquals(BluetoothForeground.PICKER, access)
+        assertTrue(checkNotNull(access).canResume(registered = true))
+        assertFalse(access.canResume(registered = false))
+    }
+
+    @Test fun newHidRegistrationStillWaitsForTheActivityWindow() {
+        assertNull(BluetoothForeground.active(resumed = false, activityFocused = true, pickerOpen = true))
+        assertNull(BluetoothForeground.active(resumed = true, activityFocused = false, pickerOpen = false))
+        val access = BluetoothForeground.active(resumed = true, activityFocused = true, pickerOpen = false)
+        assertEquals(BluetoothForeground.ACTIVITY, access)
+        assertTrue(checkNotNull(access).canResume(registered = false))
+    }
+
     @Test fun startFromManageWaitsUntilTheActivityCanShowSystemPrompts() {
         fun next(windowReady: Boolean, promptOpen: Boolean, permitted: Boolean) = BluetoothStartAction.next(
             windowReady, promptOpen, permitted, BluetoothAdapter.STATE_OFF, enableAccepted = false,
