@@ -107,7 +107,10 @@ internal class BluetoothPad(
             journal.record(if (manual) "Gamepad start requested" else "Activity resumed with gamepad enabled")
         }
         if (active != null) active.resume(newRequest)
-        else if (!restartPending && (newRequest || status.state != BluetoothState.ERROR)) open()
+        else if (!restartPending && (newRequest || status.state != BluetoothState.ERROR) && !open()) {
+            // Focus or the radio may change before the queued start runs.
+            foreground = false
+        }
     }
 
     fun background() = enqueue {
@@ -131,12 +134,12 @@ internal class BluetoothPad(
         } else if (!enabled) session?.stopReconnectRetry()
     }
 
-    private fun open() {
-        if (!foreground || !registrationWindowFocused) return
+    private fun open(): Boolean {
+        if (!foreground || !registrationWindowFocused) return false
         val radio = adapter
         val radioState = radio?.state
         journal.record("HID start attempt ${recovery.attempt}/${HidStartupRecovery.MAX_ATTEMPTS}; adapter state=${radioState ?: "unavailable"}")
-        if (radio == null || radioState != BluetoothAdapter.STATE_ON) return
+        if (radio == null || radioState != BluetoothAdapter.STATE_ON) return false
         rumbleCommands = 0
         rumbleInput.reset()
         publish(BluetoothStatus(BluetoothState.STARTING))
@@ -145,6 +148,7 @@ internal class BluetoothPad(
         val accepted = radio.getProfileProxy(app, next, BluetoothProfile.HID_DEVICE)
         journal.record("getProfileProxy(HID_DEVICE) returned $accepted")
         if (accepted) next.armStartupTimeout() else startupFailed(HidStartupFailure.PROXY_UNAVAILABLE)
+        return true
     }
 
     fun refreshHosts() = enqueue { session?.refreshHosts() }

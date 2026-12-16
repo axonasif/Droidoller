@@ -1,10 +1,32 @@
 package dev.droidoller
 
+import android.bluetooth.BluetoothAdapter
 import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
 
 class BluetoothDiagnosticsTest {
+    @Test fun startFromManageWaitsUntilTheActivityCanShowSystemPrompts() {
+        fun next(windowReady: Boolean, promptOpen: Boolean, permitted: Boolean) = BluetoothStartAction.next(
+            windowReady, promptOpen, permitted, BluetoothAdapter.STATE_OFF, enableAccepted = false,
+        )
+        assertEquals(BluetoothStartAction.WAIT, next(windowReady = false, promptOpen = false, permitted = false))
+        assertEquals(BluetoothStartAction.REQUEST_PERMISSION, next(windowReady = true, promptOpen = false, permitted = false))
+        assertEquals(BluetoothStartAction.WAIT, next(windowReady = true, promptOpen = true, permitted = true))
+        assertEquals(BluetoothStartAction.REQUEST_ENABLE, next(windowReady = true, promptOpen = false, permitted = true))
+    }
+
+    @Test fun startRegistersOnceTheRadioTurnsOnWithoutReopeningTheEnablePrompt() {
+        fun next(radio: Int, accepted: Boolean) = BluetoothStartAction.next(
+            windowReady = true, promptOpen = false, permissionGranted = true, radio = radio, enableAccepted = accepted,
+        )
+        assertEquals(BluetoothStartAction.WAIT_FOR_RADIO, next(BluetoothAdapter.STATE_TURNING_OFF, false))
+        assertEquals(BluetoothStartAction.WAIT_FOR_RADIO, next(BluetoothAdapter.STATE_OFF, true))
+        assertEquals(BluetoothStartAction.WAIT_FOR_RADIO, next(BluetoothAdapter.STATE_TURNING_ON, true))
+        assertEquals(BluetoothStartAction.REGISTER, next(BluetoothAdapter.STATE_ON, true))
+        assertEquals(BluetoothStartAction.REGISTER, next(BluetoothAdapter.STATE_ON, false))
+    }
+
     @Test fun missingRegistrationConfirmationRetriesOnceAndThenWaitsForANewStart() {
         val recovery = HidStartupRecovery()
         assertEquals(1, recovery.attempt)

@@ -1,5 +1,6 @@
 package dev.droidoller
 
+import android.bluetooth.BluetoothAdapter
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +66,23 @@ internal enum class BluetoothRecoveryStep {
     companion object {
         fun afterRepair(scanningWasOn: Boolean, scanning: Boolean?): BluetoothRecoveryStep? =
             if (scanningWasOn && scanning != true) RESTORE_SCANNING else null
+    }
+}
+
+internal enum class BluetoothStartAction {
+    WAIT, REQUEST_PERMISSION, REQUEST_ENABLE, WAIT_FOR_RADIO, REGISTER;
+
+    companion object {
+        fun next(windowReady: Boolean, promptOpen: Boolean, permissionGranted: Boolean,
+            radio: Int, enableAccepted: Boolean,
+        ): BluetoothStartAction = when {
+            !windowReady || promptOpen -> WAIT
+            !permissionGranted -> REQUEST_PERMISSION
+            radio == BluetoothAdapter.STATE_ON -> REGISTER
+            enableAccepted || radio == BluetoothAdapter.STATE_TURNING_ON || radio == BluetoothAdapter.STATE_TURNING_OFF ->
+                WAIT_FOR_RADIO
+            else -> REQUEST_ENABLE
+        }
     }
 }
 

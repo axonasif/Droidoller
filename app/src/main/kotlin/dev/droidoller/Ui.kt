@@ -160,6 +160,7 @@ private fun Navigation(activity: MainActivity, stats: ServerStats, inline: Boole
                 !activity.bluetoothMode -> ServerBadge(stats)
                 activity.bluetoothRecoveryStep == BluetoothRecoveryStep.RESTORE_SCANNING -> StatusPill("Restore scanning", Notice)
                 activity.bluetoothRecoveryStep != null -> StatusPill("Bluetooth repair", Notice)
+                activity.bluetoothStartPending -> StatusPill("Starting Bluetooth", TextMuted)
                 else -> BluetoothBadge(activity.bluetoothStatus)
             }
         }
@@ -272,12 +273,13 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
                 BluetoothRecoveryControls(activity, repair)
                 return@Column
             }
-            val fixBluetooth = activity.bluetoothMode && activity.bluetoothStatus.canRecoverRegistration
+            val starting = activity.bluetoothStartPending
+            val fixBluetooth = activity.bluetoothMode && !starting && activity.bluetoothStatus.canRecoverRegistration
             Text("Active profile", color = TextMuted, style = MaterialTheme.typography.labelMedium)
             Text(activity.profile.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                val waiting = activity.bluetoothPlayWaiting
+                val waiting = starting || activity.bluetoothPlayWaiting
                 Button(
                     onClick = if (fixBluetooth) activity::startBluetoothRecovery else activity::playFromHome,
                     enabled = !waiting || fixBluetooth, shape = ActionCorner,
@@ -285,7 +287,9 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ) else ButtonDefaults.buttonColors(),
-                    modifier = Modifier.semantics { if (waiting && !fixBluetooth) stateDescription = "Connecting" },
+                    modifier = Modifier.semantics {
+                        if (waiting && !fixBluetooth) stateDescription = if (starting) "Starting Bluetooth" else "Connecting"
+                    },
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     if (waiting && !fixBluetooth) {
@@ -294,6 +298,7 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
                     }
                     Text(when {
                         fixBluetooth -> "Fix Bluetooth"
+                        starting -> "Starting…"
                         activity.bluetoothMode || stats.state == ServerState.RUNNING -> "Play"
                         else -> "Start & play"
                     })
@@ -309,7 +314,7 @@ private fun PlayPanel(activity: MainActivity, stats: ServerStats) {
             if (fixBluetooth) {
                 Text(HidStartupFailure.REGISTRATION_TIMEOUT.message, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
-            } else if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus)
+            } else if (activity.bluetoothMode) BluetoothConnectionStatus(activity.bluetoothStatus, starting)
         }
     }
 }
@@ -330,14 +335,14 @@ internal fun TransportPicker(activity: MainActivity) {
 @Composable
 internal fun BluetoothConnection(activity: MainActivity) {
     PanelGroup("Bluetooth gamepad") {
-        BluetoothConnectionStatus(activity.bluetoothStatus)
+        BluetoothConnectionStatus(activity.bluetoothStatus, activity.bluetoothStartPending)
         ManageBluetoothButton(activity)
     }
 }
 
 @Composable
-private fun BluetoothConnectionStatus(status: BluetoothStatus) {
-    val stateText = when (status.state) {
+private fun BluetoothConnectionStatus(status: BluetoothStatus, startPending: Boolean) {
+    val stateText = if (startPending) "Starting Bluetooth…" else when (status.state) {
         BluetoothState.STARTING -> "Starting Bluetooth…"
         BluetoothState.CONNECTED -> status.host?.let { "Connected to $it" }
         BluetoothState.CONNECTING -> status.host?.let {
@@ -361,7 +366,7 @@ private fun ManageBluetoothButton(activity: MainActivity) {
         shape = ActionCorner,
         contentPadding = PaddingValues(horizontal = 10.dp),
         border = BorderStroke(1.dp, Outline),
-    ) { Text("Manage") }
+    ) { Text(if (activity.bluetoothRecoveryStep != null) "Continue repair" else "Manage") }
 }
 
 @Composable
