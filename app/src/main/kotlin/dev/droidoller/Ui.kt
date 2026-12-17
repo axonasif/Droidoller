@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -855,33 +857,37 @@ internal fun Hint(text: String) {
 }
 
 @Composable
-internal fun BoxScope.ScrollIndicator(state: ScrollableState) {
+internal fun BoxScope.ScrollIndicator(state: ScrollableState, gutterWidth: Dp) {
     val indicator = state.scrollIndicatorState ?: return
     val viewport = indicator.viewportSize
     val content = indicator.contentSize
     val range = content - viewport
     if (viewport <= 0 || range <= 0 || (!state.canScrollForward && !state.canScrollBackward)) return
     val scope = rememberCoroutineScope()
-    BoxWithConstraints(Modifier.matchParentSize().padding(vertical = 6.dp, horizontal = 3.dp)) {
-        val thumbHeight = (maxHeight * (viewport.toFloat() / content)).coerceIn(minOf(32.dp, maxHeight), maxHeight)
-        val travel = maxHeight - thumbHeight
-        val action = if (state.canScrollForward) Modifier
-            .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                scope.launch { state.animateScrollBy(viewport * .8f) }
-            }
-            .semantics { contentDescription = "Scroll down" }
-        else Modifier
-        Box(
-            Modifier.align(Alignment.TopEnd)
-                .offset {
-                    val fraction = (indicator.scrollOffset.toFloat() / range).coerceIn(0f, 1f)
-                    IntOffset(0, (travel * fraction).roundToPx())
+    val viewportHeight = with(LocalDensity.current) { viewport.toDp() }
+    Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomEnd) {
+        BoxWithConstraints(Modifier.width(gutterWidth).height(viewportHeight).padding(vertical = 6.dp)) {
+            val thumbHeight = (maxHeight * (viewport.toFloat() / content) * .88f)
+                .coerceIn(minOf(28.dp, maxHeight), maxHeight)
+            val travel = maxHeight - thumbHeight
+            val action = if (state.canScrollForward) Modifier
+                .clickable(interactionSource = null, indication = null, role = Role.Button) {
+                    scope.launch { state.animateScrollBy(viewport * .8f) }
                 }
-                .size(width = 10.dp, height = thumbHeight)
-                .then(action),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Box(Modifier.width(2.dp).fillMaxHeight().background(TextMuted.copy(alpha = .64f), RoundedCornerShape(1.dp)))
+                .semantics { contentDescription = "Scroll down" }
+            else Modifier
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .offset {
+                        val fraction = (indicator.scrollOffset.toFloat() / range).coerceIn(0f, 1f)
+                        IntOffset(0, (travel * fraction).roundToPx())
+                    }
+                    .fillMaxWidth().height(thumbHeight)
+                    .then(action),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(TextMuted.copy(alpha = .64f), CircleShape))
+            }
         }
     }
 }

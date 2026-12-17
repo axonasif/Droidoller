@@ -55,10 +55,12 @@ internal fun SettingsScreen(
     section: SettingsSection, onSectionChange: (SettingsSection) -> Unit,
 ) {
     val activeSection = if (section == SettingsSection.FEEDBACK) SettingsSection.CONTROLLER else section
+    val gutter = 12.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 1000.dp).fillMaxSize().padding(horizontal = 12.dp)) {
+        Column(Modifier.widthIn(max = 1000.dp).fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = gutter)
+                    .horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -69,14 +71,14 @@ internal fun SettingsScreen(
             key(activeSection) {
                 val scroll = rememberScrollState()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 12.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = gutter).verticalScroll(scroll).padding(bottom = 12.dp)) {
                         when (activeSection) {
                             SettingsSection.NETWORK -> NetworkSettings(activity, stats, addresses, wide)
                             SettingsSection.CONTROLLER, SettingsSection.FEEDBACK -> ControllerSettings(activity, wide)
                             SettingsSection.ABOUT -> AboutSettings(activity, wide)
                         }
                     }
-                    ScrollIndicator(scroll)
+                    ScrollIndicator(scroll, gutter)
                 }
             }
         }
