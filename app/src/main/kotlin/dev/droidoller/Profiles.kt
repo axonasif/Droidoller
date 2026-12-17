@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -201,67 +202,71 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }))
                 Spacer(Modifier.height(4.dp))
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(stockResults, key = { "local:${it.id}" }) { item ->
-                    LocalProfileRow(item, active = item.id == profile.id) {
-                        focusManager.clearFocus()
-                        communitySelection = null
-                        activity.choose(item.id)
-                    }
-                }
-                item("personal-heading") { LibraryHeading("Your profiles") }
-                if (personalResults.isEmpty()) item("personal-empty") {
-                    Hint(if (filter.isBlank()) "Profiles you create or import appear here." else "No matching saved profiles.")
-                }
-                items(personalResults, key = { "local:${it.id}" }) { item ->
-                    LocalProfileRow(item, active = item.id == profile.id) {
-                        focusManager.clearFocus()
-                        communitySelection = null
-                        activity.choose(item.id)
-                    }
-                }
-                if (!wide && preview == null && profile.matchRank(filter) != null) {
-                    item("local-actions") { Actions(Modifier.fillMaxWidth().padding(top = 4.dp), narrowPreviewHeight) }
-                }
-                item("community-heading") { LibraryHeading("Community") }
-                when {
-                    community == null -> item("community-loading") { Hint("Loading community profiles…") }
-                    community?.isFailure == true -> item("community-error") {
-                        Column {
-                            Hint("Couldn't load community profiles.")
-                            FlowRow {
-                                TextButton(onClick = { catalogRequest++ }) { Text("Retry") }
-                                TextButton(onClick = { openGitHubPage(activity, COMMUNITY_BROWSE) }) { Text("Open on GitHub") }
-                            }
+            val scroll = rememberLazyListState()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxSize(), state = scroll,
+                    contentPadding = PaddingValues(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(stockResults, key = { "local:${it.id}" }) { item ->
+                        LocalProfileRow(item, active = item.id == profile.id) {
+                            focusManager.clearFocus()
+                            communitySelection = null
+                            activity.choose(item.id)
                         }
                     }
-                    communityResults.isEmpty() && filter.isNotBlank() && loadingDescriptions ->
-                        item("community-searching") { Hint("Checking community descriptions…") }
-                    communityResults.isEmpty() -> item("community-empty") {
-                        Hint(if (entries.isEmpty()) "No community profiles yet." else "No matching community profiles.")
+                    item("personal-heading") { LibraryHeading("Your profiles") }
+                    if (personalResults.isEmpty()) item("personal-empty") {
+                        Hint(if (filter.isBlank()) "Profiles you create or import appear here." else "No matching saved profiles.")
                     }
-                    else -> items(communityResults, key = { "community:${it.filename}" }) { entry ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val selected = entry.filename == preview?.filename
-                            Row(Modifier.profileRow(selected).clickable(role = Role.Button) {
-                                focusManager.clearFocus()
-                                communitySelection = if (selected) null else entry.filename
-                            }.semantics { this.selected = selected }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text(entry.title, color = TextBright, style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    ProfileDescription(entry.description, maxLines = 2)
+                    items(personalResults, key = { "local:${it.id}" }) { item ->
+                        LocalProfileRow(item, active = item.id == profile.id) {
+                            focusManager.clearFocus()
+                            communitySelection = null
+                            activity.choose(item.id)
+                        }
+                    }
+                    if (!wide && preview == null && profile.matchRank(filter) != null) {
+                        item("local-actions") { Actions(Modifier.fillMaxWidth().padding(top = 4.dp), narrowPreviewHeight) }
+                    }
+                    item("community-heading") { LibraryHeading("Community") }
+                    when {
+                        community == null -> item("community-loading") { Hint("Loading community profiles…") }
+                        community?.isFailure == true -> item("community-error") {
+                            Column {
+                                Hint("Couldn't load community profiles.")
+                                FlowRow {
+                                    TextButton(onClick = { catalogRequest++ }) { Text("Retry") }
+                                    TextButton(onClick = { openGitHubPage(activity, COMMUNITY_BROWSE) }) { Text("Open on GitHub") }
                                 }
                             }
-                            if (selected && !wide) {
-                                CommunityProfilePreview(entry, hasRoom, narrowPreviewHeight, importCommunity)
+                        }
+                        communityResults.isEmpty() && filter.isNotBlank() && loadingDescriptions ->
+                            item("community-searching") { Hint("Checking community descriptions…") }
+                        communityResults.isEmpty() -> item("community-empty") {
+                            Hint(if (entries.isEmpty()) "No community profiles yet." else "No matching community profiles.")
+                        }
+                        else -> items(communityResults, key = { "community:${it.filename}" }) { entry ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val selected = entry.filename == preview?.filename
+                                Row(Modifier.profileRow(selected).clickable(role = Role.Button) {
+                                    focusManager.clearFocus()
+                                    communitySelection = if (selected) null else entry.filename
+                                }.semantics { this.selected = selected }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text(entry.title, color = TextBright, style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        ProfileDescription(entry.description, maxLines = 2)
+                                    }
+                                }
+                                if (selected && !wide) {
+                                    CommunityProfilePreview(entry, hasRoom, narrowPreviewHeight, importCommunity)
+                                }
                             }
                         }
                     }
                 }
+                if (!wide) ScrollDownButton(scroll) { scroll.layoutInfo.viewportSize.height }
             }
         }
     }
@@ -272,9 +277,11 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
             Library(Modifier.weight(.40f).fillMaxHeight())
             BoxWithConstraints(Modifier.weight(.60f).fillMaxHeight()) {
                 val height = minOf(maxHeight * .64f, maxWidth * .56f).coerceAtLeast(162.dp)
-                val details = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                val scroll = rememberScrollState()
+                val details = Modifier.fillMaxSize().verticalScroll(scroll)
                 if (preview == null) Actions(details, height)
                 else Column(details) { CommunityProfilePreview(preview, hasRoom, height, importCommunity) }
+                ScrollDownButton(scroll)
             }
         }
     } else {

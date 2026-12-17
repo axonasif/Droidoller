@@ -3,15 +3,19 @@ package dev.droidoller
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -48,6 +52,7 @@ import dev.droidoller.core.ServerStats
 import dev.droidoller.core.Transport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal val GamepadSidePadding = 8.dp
@@ -847,6 +852,34 @@ internal fun SectionTitle(text: String) {
 @Composable
 internal fun Hint(text: String) {
     Text(text, color = TextMuted, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun BoxScope.ScrollDownButton(state: ScrollState) {
+    ScrollDownButton(state) { state.viewportSize }
+}
+
+@Composable
+internal fun BoxScope.ScrollDownButton(state: ScrollableState, viewportHeight: () -> Int) {
+    val scope = rememberCoroutineScope()
+    if (state.canScrollForward) {
+        IconButton(
+            onClick = { scope.launch { state.animateScrollBy(viewportHeight() * .8f) } },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 3.dp).size(48.dp),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                Surface(
+                    modifier = Modifier.size(28.dp),
+                    color = PanelAlt.copy(alpha = .94f),
+                    contentColor = Accent,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Line),
+                ) {
+                    Icon(painterResource(R.drawable.ic_chevron_down), "Scroll down", Modifier.padding(5.dp))
+                }
+            }
+        }
+    }
 }
 
 @Composable

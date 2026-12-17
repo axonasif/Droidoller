@@ -67,14 +67,16 @@ internal fun SettingsScreen(
                 }
             }
             key(activeSection) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                ) {
-                    when (activeSection) {
-                        SettingsSection.NETWORK -> NetworkSettings(activity, stats, addresses, wide)
-                        SettingsSection.CONTROLLER, SettingsSection.FEEDBACK -> ControllerSettings(activity, wide)
-                        SettingsSection.ABOUT -> AboutSettings(activity, wide)
+                val scroll = rememberScrollState()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 12.dp)) {
+                        when (activeSection) {
+                            SettingsSection.NETWORK -> NetworkSettings(activity, stats, addresses, wide)
+                            SettingsSection.CONTROLLER, SettingsSection.FEEDBACK -> ControllerSettings(activity, wide)
+                            SettingsSection.ABOUT -> AboutSettings(activity, wide)
+                        }
                     }
+                    ScrollDownButton(scroll)
                 }
             }
         }
