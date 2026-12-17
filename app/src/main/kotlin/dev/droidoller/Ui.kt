@@ -3,7 +3,6 @@ package dev.droidoller
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,12 +29,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -855,29 +855,33 @@ internal fun Hint(text: String) {
 }
 
 @Composable
-internal fun BoxScope.ScrollDownButton(state: ScrollState) {
-    ScrollDownButton(state) { state.viewportSize }
-}
-
-@Composable
-internal fun BoxScope.ScrollDownButton(state: ScrollableState, viewportHeight: () -> Int) {
+internal fun BoxScope.ScrollIndicator(state: ScrollableState) {
+    val indicator = state.scrollIndicatorState ?: return
+    val viewport = indicator.viewportSize
+    val content = indicator.contentSize
+    val range = content - viewport
+    if (viewport <= 0 || range <= 0 || (!state.canScrollForward && !state.canScrollBackward)) return
     val scope = rememberCoroutineScope()
-    if (state.canScrollForward) {
-        IconButton(
-            onClick = { scope.launch { state.animateScrollBy(viewportHeight() * .8f) } },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 3.dp).size(48.dp),
-        ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-                Surface(
-                    modifier = Modifier.size(28.dp),
-                    color = PanelAlt.copy(alpha = .94f),
-                    contentColor = Accent,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Line),
-                ) {
-                    Icon(painterResource(R.drawable.ic_chevron_down), "Scroll down", Modifier.padding(5.dp))
-                }
+    BoxWithConstraints(Modifier.matchParentSize().padding(vertical = 6.dp, horizontal = 3.dp)) {
+        val thumbHeight = (maxHeight * (viewport.toFloat() / content)).coerceIn(minOf(32.dp, maxHeight), maxHeight)
+        val travel = maxHeight - thumbHeight
+        val action = if (state.canScrollForward) Modifier
+            .clickable(interactionSource = null, indication = null, role = Role.Button) {
+                scope.launch { state.animateScrollBy(viewport * .8f) }
             }
+            .semantics { contentDescription = "Scroll down" }
+        else Modifier
+        Box(
+            Modifier.align(Alignment.TopEnd)
+                .offset {
+                    val fraction = (indicator.scrollOffset.toFloat() / range).coerceIn(0f, 1f)
+                    IntOffset(0, (travel * fraction).roundToPx())
+                }
+                .size(width = 10.dp, height = thumbHeight)
+                .then(action),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(Modifier.width(2.dp).fillMaxHeight().background(TextMuted.copy(alpha = .64f), RoundedCornerShape(1.dp)))
         }
     }
 }

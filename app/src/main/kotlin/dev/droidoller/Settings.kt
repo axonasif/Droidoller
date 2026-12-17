@@ -76,7 +76,7 @@ internal fun SettingsScreen(
                             SettingsSection.ABOUT -> AboutSettings(activity, wide)
                         }
                     }
-                    ScrollDownButton(scroll)
+                    ScrollIndicator(scroll)
                 }
             }
         }

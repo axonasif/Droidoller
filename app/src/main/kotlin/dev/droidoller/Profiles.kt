@@ -266,7 +266,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                         }
                     }
                 }
-                if (!wide) ScrollDownButton(scroll) { scroll.layoutInfo.viewportSize.height }
+                if (!wide) ScrollIndicator(scroll)
             }
         }
     }
@@ -281,7 +281,7 @@ internal fun Profiles(activity: MainActivity, wide: Boolean) {
                 val details = Modifier.fillMaxSize().verticalScroll(scroll)
                 if (preview == null) Actions(details, height)
                 else Column(details) { CommunityProfilePreview(preview, hasRoom, height, importCommunity) }
-                ScrollDownButton(scroll)
+                ScrollIndicator(scroll)
             }
         }
     } else {
